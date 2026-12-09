@@ -476,7 +476,46 @@
   @media (prefers-reduced-motion:reduce){ *{transition:none!important;animation:none!important} }
   .logbox summary{cursor:pointer;font-size:13px;color:var(--muted);padding:10px 0}
   .logbox summary:hover{color:var(--gold2)}
-</style>
+
+  /* ===== 使いやすさ：検索・＋登録・承認まとめ・スマホの下メニュー ===== */
+  .gs{position:relative;flex:1;max-width:420px;margin-left:18px}
+  .gs input{width:100%;background:#0F3428;border:1px solid var(--line);color:var(--text);border-radius:999px;padding:7px 14px;font:inherit;font-size:13px}
+  .gsr{position:absolute;top:40px;left:0;right:0;background:#0F3428;border:1px solid var(--line);border-radius:6px;box-shadow:0 12px 30px rgba(0,0,0,.45);max-height:70vh;overflow:auto;z-index:80;padding:6px}
+  .gsr .gsg{font-size:11px;color:var(--gold2);padding:8px 10px 4px}
+  .gsr button{display:block;width:100%;text-align:left;background:none;border:0;color:var(--text);font:inherit;padding:8px 10px;border-radius:4px;cursor:pointer}
+  .gsr button:hover,.gsr button:focus{background:rgba(194,161,90,.12)}
+  .gsr button b{display:block;font-size:13.5px;font-weight:600}.gsr button span{font-size:11.5px;color:var(--muted)}
+  .gsx{padding:12px;font-size:13px;color:var(--muted)}
+  .qa{position:relative}
+  .qam{position:absolute;right:0;top:40px;background:#0F3428;border:1px solid var(--line);border-radius:6px;box-shadow:0 12px 30px rgba(0,0,0,.45);z-index:80;min-width:220px;padding:6px}
+  .qam button{display:flex;align-items:center;gap:10px;width:100%;background:none;border:0;color:var(--text);font:inherit;font-size:14px;padding:10px 12px;border-radius:4px;cursor:pointer;text-align:left}
+  .qam button:hover{background:rgba(194,161,90,.12)} .qam i{font-style:normal;font-size:18px;width:24px;text-align:center}
+  .ibsum{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:6px}
+  .ibtotal{font-family:var(--serif);font-size:18px;margin-right:6px}.ibtotal b{font-size:28px;color:var(--gold2)}
+  .ibc{border:1px solid var(--line);border-radius:999px;padding:3px 12px;font-size:12.5px}.ibc b{color:var(--gold2)} .ibc.z{opacity:.45}
+  .ibdone{font-family:var(--serif);font-size:18px;padding:18px 0;color:var(--gold2)}
+  .ibcp{padding:16px 18px;margin-bottom:12px}.ibcp.done{opacity:.5}
+  .ibh{margin-bottom:8px}
+  .ibb{display:flex;gap:14px;align-items:flex-start}.ibb img{width:120px;height:150px;object-fit:cover;border-radius:4px;flex:none;border:1px solid var(--line2)}
+  .ibt{white-space:pre-wrap;font-size:13.5px;line-height:1.75;max-height:200px;overflow:auto;flex:1}
+  .ibf{display:flex;flex-wrap:wrap;gap:14px;align-items:flex-end;margin:10px 0 4px;font-size:12.5px;color:var(--muted)}
+  .ibf label{display:flex;flex-direction:column;gap:4px}.ibf label.ck{flex-direction:row;align-items:center;gap:6px}
+  .bnav{display:none}
+  .row .btn{white-space:nowrap;flex:none}
+  @media (max-width:760px){
+    .gs{display:none;position:fixed;top:56px;left:0;right:0;max-width:none;margin:0;padding:8px 12px;background:var(--bg);border-bottom:1px solid var(--line);z-index:70}
+    body.search-open .gs{display:block}
+    .gsr{left:12px;right:12px;top:50px}
+    .qa .btn{display:none}.qam{position:fixed;left:12px;right:12px;bottom:76px;top:auto;min-width:0}
+    .chatfab{display:none!important}
+    .bnav{display:flex;position:fixed;left:0;right:0;bottom:0;z-index:55;background:#09261C;border-top:1px solid var(--line);padding:6px 4px calc(6px + env(safe-area-inset-bottom))}
+    .bnav button{flex:1;background:none;border:0;color:var(--muted);font:inherit;font-size:10.5px;display:flex;flex-direction:column;align-items:center;gap:2px;padding:4px 0;position:relative;cursor:pointer}
+    .bnav button i{font-style:normal;font-size:20px;line-height:1.1}
+    .bnav button.on{color:var(--gold2)}
+    .bnav .nbadge{position:absolute;top:0;right:calc(50% - 22px);margin:0;font-size:10px;padding:0 5px;min-width:0}
+    .mid{padding-bottom:110px!important}
+    .ibb{flex-direction:column}.ibb img{width:100%;height:auto;max-height:320px}
+  }</style>
 </head>
 <body>
 <div class="wrap">
@@ -516,6 +555,8 @@
   <header class="topbar">
     <button class="btn sm only-narrow" id="menuBtn" aria-label="メニューを開く">☰</button>
     <h1>CRESTA <span>AI ORGANIZATION</span></h1>
+    <div class="gs" id="gsWrap"><input id="gq" type="search" placeholder="🔍 お客様・物件・投稿をさがす" autocomplete="off" aria-label="アプリ全体をさがす"><div class="gsr" id="gsr" hidden></div></div>
+    <div class="qa"><button class="btn sm main" id="qaBtn" aria-haspopup="true">＋ 登録</button><div class="qam" id="qaMenu" hidden></div></div>
     <div class="clock" id="clk">--:--:--</div>
     <button class="btn sm main only-mid" id="chatBtn">司令塔AI</button>
   </header>
@@ -524,6 +565,7 @@
   <aside class="side" id="side">
     <nav>
       <button class="on" data-tabs="0,3" onclick="tab(0)">ホーム<span class="nbadge" id="navApv" style="display:none"></span></button>
+      <button data-tabs="17" onclick="tab(17)">承認まとめ<span class="nbadge" id="navAll" style="display:none"></span></button>
       <button data-tabs="4" data-grp="c" onclick="navGroup(4,'c')">顧客管理<i class="car">▾</i></button>
       <div class="subnav" id="sub-c">
         <button data-sub="lgC">顧客一覧</button><button data-sub="dA">申込一覧</button><button data-sub="dK">契約一覧</button>
@@ -729,6 +771,19 @@
     <div class="note">反応（表示回数・いいね・コメントなど）は、自動で投稿した Instagram・Threads の投稿について、投稿してから30日のあいだ6時間ごとに取りに行きます。手で投稿したものやXの反応は取れません。Threadsの反応を見るには、設定でThreadsとつなぎ直してください（反応を見る許可を足しました）。</div>
   </section>
 
+  <section id="s17">
+    <h2 style="margin-top:4px">承認まとめ</h2>
+    <p class="state" style="margin:-4px 0 12px">AIが作ったもの・お客様への連絡など、あなたの承認を待っているものを全部ここに集めました。上から順に見て、片付けていきましょう。</p>
+    <div id="ibSum" class="ibsum"></div>
+    <h2>お客様への連絡・カレンダー</h2>
+    <div class="card" id="apv2"><div class="row"><span class="what"><span>読み込んでいます…</span></span></div></div>
+    <h2>SNS投稿の提案</h2>
+    <div id="ibCp"><div class="card"><div class="row"><span class="what"><span>読み込んでいます…</span></span></div></div></div>
+    <h2>物販の投稿の提案</h2>
+    <div class="card" id="ibPp"></div>
+    <h2>Meta広告の承認待ち</h2>
+    <div class="card" id="ibAd"></div>
+  </section>
   <section id="s16">
     <div id="adTop">
       <div class="inl" style="padding:0 0 10px;flex-wrap:wrap"><button class="btn main" id="adNew">＋ 広告案件をつくる</button><span class="state" id="adAi"></span></div>
@@ -775,6 +830,13 @@
   </div>
   <div class="scrim" id="scrim"></div>
   <button class="chatfab" id="chatFab">司令塔AI</button>
+  <nav class="bnav" id="bnav" aria-label="よく使う画面">
+    <button data-bn="0"><i>🏠</i>ホーム</button>
+    <button data-bn="17"><i>✅</i>承認<span class="nbadge" id="bnAll" style="display:none"></span></button>
+    <button data-bn="search"><i>🔍</i>さがす</button>
+    <button data-bn="add"><i>＋</i>登録</button>
+    <button data-bn="ai"><i>💬</i>AI</button>
+  </nav>
 </div>
 
 <div class="skov" id="skov" onclick="if(event.target===this)skClose()">
@@ -1829,9 +1891,9 @@ function inboxLinkForm(contactId){
     };
   }).catch(function(e){ box.innerHTML='<div class="mt2 ng">'+esc(e.message)+'</div>'; });
 }
-function drawApprovals(){
-  var box=document.getElementById('apv'); if(!box) return;
-  api('/api/approvals').then(function(r){
+function drawApprovals(id){
+  var box=document.getElementById(id||'apv'); if(!box) return;
+  return api('/api/approvals').then(function(r){
     if(!r.items.length){ box.innerHTML='<div class="row"><span class="what"><span>承認待ちはありません。</span></span></div>'; return; }
     box.innerHTML=r.items.map(function(a){
       var head = a.type==='customer_message' ? esc(a.to)+'へ（'+(a.channel==='line'?'LINE':'メール')+'）' : a.type==='calendar_event' ? '📅 Googleカレンダーに予定を入れる' : a.type==='calendar_event_update' ? '📅 Googleカレンダーの予定を変える' : a.type==='calendar_event_delete' ? '📅 Googleカレンダーの予定を消す' : esc(a.summary);
@@ -1862,7 +1924,7 @@ document.addEventListener('click', function(e){
     var lbx=t.getAttribute('data-lb');
     if(st) st.textContent = r.decision==='approved' ? (lbx!=='送る'?'承認しました。カレンダーに反映しています。':'承認しました。送信しています（結果は「やり取り」に残ります）') : '却下しました。';
     if(r.decision==='approved' && lbx!=='送る') setTimeout(drawGcalEvents, 5000);
-    setTimeout(function(){ lastApv=-1; drawApprovals(); }, 2500);
+    setTimeout(function(){ lastApv=-1; drawApprovals(); if(document.getElementById('s17').className==='on') drawInbox(); }, 2500);
   }).catch(function(er){ if(st) st.textContent=er.message; });
 });
 /* メール送信の設定（会社ごと）：Gmail か 独自ドメイン（Resend）を選ぶ */
@@ -4151,6 +4213,7 @@ function tab(i){
   if(i===14) ccLoad();
   if(i===15) crLoad();
   if(i===16) adLoad();
+  if(i===17) drawInbox();
   closeDrawers();
   // 「顧客」と「物件」は同じ台帳の画面（s4）を使い、上のボタンを入れ替える
   var sec = i===6 ? 4 : i;
@@ -4158,12 +4221,17 @@ function tab(i){
   var ns=document.querySelectorAll('nav button'), ss=document.querySelectorAll('section');
   for(var k=0;k<ns.length;k++) ns[k].className=((ns[k].getAttribute('data-tabs')||'').split(',').indexOf(String(i))>=0?'on':'');
   for(var k=0;k<ss.length;k++) ss[k].className=(ss[k].id==='s'+sec?'on':'');
-  window.scrollTo(0,0); setTimeout(navSync, 0);
+  window.scrollTo(0,0); setTimeout(navSync, 0); navAccordion(i);
+  Array.prototype.forEach.call(document.querySelectorAll('[data-bn]'), function(b){ b.classList.toggle('on', b.getAttribute('data-bn')===String(i)); });
   if(toApv) setTimeout(function(){ var a=document.getElementById('apv'); if(a) a.scrollIntoView({behavior:'smooth',block:'start'}); }, 200);
 }
 
 /* ---------- 左メニューの副タブ（開け閉めできる。開け閉めはこの端末に覚えておく） ---------- */
-var NAV_CLOSED={}; try{ NAV_CLOSED=JSON.parse(localStorage.getItem('cresta-nav')||'{}')||{}; }catch(e){}
+var NAV_CLOSED={c:true,p:true,m:true,s:true,b:true,o:true};
+/* メニューで迷わないように：いま見ている画面のグループだけを開き、ほかは閉じる */
+var NAV_OF={4:'c',6:'p',13:'m',14:'m',15:'m',16:'m',8:'s',9:'s',10:'s',11:'b',12:'b',7:'o',1:'o',2:'o'};
+function navAccordion(i){ var g=NAV_OF[i]; if(i===4 && typeof LG_GROUP!=='undefined' && LG_GROUP==='property') g='p';
+  ['c','p','h','s','b','m','o'].forEach(function(k){ NAV_CLOSED[k]=(k!==g); }); navPaint(); }
 function navPaint(){
   ['c','p','h','s','b','m','o'].forEach(function(g){
     var box=document.getElementById('sub-'+g), btn=document.querySelector('[data-grp="'+g+'"]');
@@ -4175,8 +4243,7 @@ function navGroup(i, g){
   var btn=document.querySelector('[data-grp="'+g+'"]');
   // いま開いている画面の見出しをもう一度押したら、副タブを隠す／出す
   if(btn && btn.className.indexOf('on')>=0 && document.body.className.indexOf('menu-open')<0){ NAV_CLOSED[g]=!NAV_CLOSED[g]; }
-  else { NAV_CLOSED[g]=false; tab(i); }
-  try{ localStorage.setItem('cresta-nav', JSON.stringify(NAV_CLOSED)); }catch(e){}
+  else { tab(i); NAV_CLOSED[g]=false; }
   navPaint();
 }
 function navSync(){
@@ -4200,6 +4267,117 @@ document.getElementById('side').addEventListener('click', function(e){
 });
 navPaint();
 
+/* ---------- 承認まとめ（承認待ちを1つの画面に集める。承認の中身はそれぞれの画面と同じ仕組みを使う） ---------- */
+function setAllBadge(n){ ['navAll','bnAll'].forEach(function(id){ var b=document.getElementById(id); if(!b) return; b.textContent=n>99?'99+':n; b.style.display=n?'':'none'; }); }
+var IB={cp:[]};
+function drawInbox(){
+  var soft=function(p){ return p.catch(function(){ return null; }); };
+  var a=drawApprovals('apv2')||Promise.resolve();
+  Promise.all([soft(api('/api/approvals')), soft(api('/api/pposts',{channel:'会社'})), soft(api('/api/pposts',{})), soft(api('/api/ads-list',{}))]).then(function(rs){
+    var ap=rs[0], cp=rs[1], pp=rs[2], ads=rs[3];
+    var nA=(ap&&ap.items||[]).length, cps=(cp&&cp.items||[]).filter(function(p){ return p.status==='提案'; }),
+        pps=(pp&&pp.items||[]).filter(function(p){ return p.status==='提案'; }), adc=(ads&&ads.campaigns||[]).filter(function(c){ return c.pending; });
+    var nAd=adc.reduce(function(n,c){ return n+c.pending; },0), total=nA+cps.length+pps.length+nAd;
+    setAllBadge(total);
+    var chip=function(ic,lb,n){ return '<span class="ibc'+(n?'':' z')+'">'+ic+' '+lb+' <b>'+n+'</b></span>'; };
+    document.getElementById('ibSum').innerHTML=total
+      ? '<div class="ibtotal">あと <b>'+total+'</b> 件</div>'+chip('💬','連絡',nA)+chip('📝','SNS',cps.length)+chip('🛒','物販',pps.length)+chip('📢','広告',nAd)
+      : '<div class="ibdone">🎉 承認待ちはありません。おつかれさまです！</div>';
+    IB.cp=cps; IB.canDecide=cp&&cp.canAuto!==undefined ? true : true;
+    var cbox=document.getElementById('ibCp');
+    if(!cps.length){ cbox.innerHTML='<div class="card"><div class="row"><span class="what"><span>SNS投稿の提案はありません。</span></span></div></div>'; }
+    else cbox.innerHTML=cps.map(function(p){
+      var img=(p.images&&p.images[0]&&p.imageUrls&&p.imageUrls[p.images[0]])||(p.thumbs&&p.thumbs[0])||'';
+      var when=(p.postAt&&Date.parse(p.postAt)>Date.now()+600000)?jstLocal(p.postAt):tomorrowNoon();
+      var ig=p.sns==='Instagram', noImg=ig&&!(p.images&&p.images.length);
+      return '<div class="card ibcp" data-ib="'+esc(p.id)+'">'
+        +'<div class="ibh"><span class="badge">'+esc(p.sns)+'</span>'+(p.theme?'<span class="badge">'+esc(p.theme)+'</span>':'')+(p.ai?'<span class="badge">AIの提案</span>':'')+'</div>'
+        +'<div class="ibb">'+(img?'<img src="'+esc(img)+'" alt="">':'')+'<div class="ibt" data-ibtx>'+esc(p.body||'')+'</div></div>'
+        +(noImg?'<div class="state" style="color:var(--bad)">📷 写真がまだありません。「投稿」の画面で「✨ 画像をおまかせで作る」を押してから承認してください</div>':'')
+        +'<div class="ibf"><label>投稿する日時'+dtHtml('data-ibat', when)+'</label>'
+        +'<label class="ck"><input type="checkbox" data-ibauto'+(((cp.snsConnected||[]).indexOf(p.sns)>=0)?' checked':'')+'> 予定の時間に自動で投稿する</label></div>'
+        +'<div class="bar"><button class="btn main" data-ibok="'+esc(p.id)+'"'+(noImg?' disabled':'')+'>承認する</button>'
+        +'<button class="btn" data-ibedit="'+esc(p.id)+'">直す（投稿の画面へ）</button><button class="btn" data-ibno="'+esc(p.id)+'">却下</button>'
+        +'<span class="state" data-ibst></span></div></div>';
+    }).join('');
+    document.getElementById('ibPp').innerHTML=pps.length
+      ? pps.map(function(p){ return '<div class="row"><span class="what"><b>'+esc((p.body||'').slice(0,40))+'…</b><span>'+esc(p.sns)+'・物販の投稿の提案</span></span><button class="btn sm" data-todo="t:12">見る</button></div>'; }).join('')
+      : '<div class="row"><span class="what"><span>物販の投稿の提案はありません。</span></span></div>';
+    document.getElementById('ibAd').innerHTML=adc.length
+      ? adc.map(function(c){ return '<div class="row"><span class="what"><b>'+esc(c.name)+'</b><span>承認待ち '+c.pending+' 件（広告の文・画像・動画を見て承認します）</span></span><button class="btn sm main" data-ibad="'+esc(c.id)+'">開く</button></div>'; }).join('')
+      : '<div class="row"><span class="what"><span>Meta広告の承認待ちはありません。</span></span></div>';
+  });
+}
+document.getElementById('s17').addEventListener('click', function(e){
+  var t=e.target, a, card=t.closest&&t.closest('[data-ib]');
+  if((a=t.getAttribute('data-todo'))){ tab(Number(a.slice(2))); return; }
+  if((a=t.getAttribute('data-ibad'))){ tab(16); AD.view='research'; adOpen(a); return; }
+  if((a=t.getAttribute('data-ibedit'))){ tab(13); setTimeout(function(){ cpForm(a); var f=document.querySelector('[data-cp="body"]'); if(f) f.scrollIntoView({block:'center'}); }, 900); return; }
+  if((a=t.getAttribute('data-ibno'))){ if(t.getAttribute('data-sure')!=='1'){ t.setAttribute('data-sure','1'); t.textContent='本当に却下（もう一度押す）'; return; }
+    t.disabled=true; api('/api/ppost-decide',{id:a, approve:false}).then(drawInbox).catch(function(er){ t.textContent=er.message; }); return; }
+  if((a=t.getAttribute('data-ibok'))){
+    var p=IB.cp.filter(function(x){ return x.id===a; })[0]; if(!p||!card) return;
+    var st=card.querySelector('[data-ibst]'), at=card.querySelector('[data-ibat]'), au=card.querySelector('[data-ibauto]');
+    t.disabled=true; st.textContent='承認しています…';
+    api('/api/ppost-decide',{id:a, approve:true, sns:p.sns, postAt:at?at.value:'', body:p.body, autoPublish:!!(au&&au.checked)})
+      .then(function(r){ st.textContent='承認しました'+(r&&r.note?'：'+r.note:'（予定に入りました）'); card.classList.add('done'); setTimeout(drawInbox, 1500); })
+      .catch(function(er){ t.disabled=false; st.textContent=er.message; });
+  }
+});
+
+/* ---------- どこからでも検索（お客様・物件・会社の投稿。見つけたら、その画面に飛ぶ） ---------- */
+var GS={t:0, n:0};
+function gsClose(){ var r=document.getElementById('gsr'); r.hidden=true; document.body.classList.remove('search-open'); }
+document.getElementById('gq').addEventListener('input', function(){
+  var q=this.value.trim(), r=document.getElementById('gsr'); clearTimeout(GS.t);
+  if(!q){ r.hidden=true; return; }
+  GS.t=setTimeout(function(){
+    var n=++GS.n, soft=function(p){ return p.catch(function(){ return {items:[]}; }); };
+    r.hidden=false; r.innerHTML='<div class="gsx">さがしています…</div>';
+    Promise.all([soft(api('/api/ledger',{kind:'customer', q:q, status:'すべて'})), soft(api('/api/ledger',{kind:'property', q:q, status:'すべて'})), soft(api('/api/pposts',{channel:'会社'}))]).then(function(rs){
+      if(n!==GS.n) return;
+      var lq=q.toLowerCase(), cs=(rs[0].items||[]).slice(0,5), ps=(rs[1].items||[]).slice(0,5),
+          ts=(rs[2].items||[]).filter(function(p){ return String(p.body||'').toLowerCase().indexOf(lq)>=0; }).slice(0,4);
+      var h='';
+      if(cs.length) h+='<div class="gsg">👤 お客様</div>'+cs.map(function(x){ return '<button data-gs="c" data-q="'+esc(x.name)+'"><b>'+esc(x.name)+'様</b><span>'+esc([x.status,x.want,x.phone].filter(Boolean).join('・'))+'</span></button>'; }).join('');
+      if(ps.length) h+='<div class="gsg">🏠 物件</div>'+ps.map(function(x){ return '<button data-gs="p" data-q="'+esc(x.title)+'"><b>'+esc(x.title)+'</b><span>'+esc([x.status,x.city].filter(Boolean).join('・'))+'</span></button>'; }).join('');
+      if(ts.length) h+='<div class="gsg">📱 SNSの投稿</div>'+ts.map(function(x){ return '<button data-gs="t"><b>'+esc(String(x.body||'').split('\n')[0].slice(0,36))+'</b><span>'+esc(x.sns+'・'+x.status)+'</span></button>'; }).join('');
+      r.innerHTML=h||'<div class="gsx">「'+esc(q)+'」は見つかりませんでした。別のことばで試してください。</div>';
+    });
+  }, 300);
+});
+document.getElementById('gq').addEventListener('keydown', function(e){ if(e.key==='Escape'){ this.value=''; gsClose(); } });
+document.getElementById('gsr').addEventListener('click', function(e){
+  var b=e.target.closest&&e.target.closest('[data-gs]'); if(!b) return;
+  var k=b.getAttribute('data-gs'), q=b.getAttribute('data-q')||'';
+  gsClose(); document.getElementById('gq').value='';
+  if(k==='t'){ tab(13); return; }
+  tab(k==='p'?6:4); lgKind(k==='p'?'property':'customer'); document.getElementById('lgQ').value=q; lgLoad();
+});
+document.addEventListener('click', function(e){ if(!e.target.closest('#gsWrap') && !e.target.closest('[data-bn="search"]')) gsClose(); if(!e.target.closest('.qa') && !e.target.closest('[data-bn="add"]')) document.getElementById('qaMenu').hidden=true; });
+
+/* ---------- すばやく登録（＋ボタン） ---------- */
+var QA=[['👤','お客様を登録',function(){ tab(4); lgKind('customer'); setTimeout(function(){ lgForm(null); var f=document.getElementById('lgForm'); if(f) f.scrollIntoView({block:'start'}); },300); }],
+        ['🏠','物件を登録',function(){ tab(6); lgKind('property'); setTimeout(function(){ lgForm(null); var f=document.getElementById('lgForm'); if(f) f.scrollIntoView({block:'start'}); },300); }],
+        ['📝','SNSの投稿を作る',function(){ tab(13); setTimeout(function(){ document.getElementById('cpNew').click(); },400); }],
+        ['📅','今週の3本をおまかせ',function(){ tab(13); setTimeout(function(){ document.getElementById('cpWeek').click(); },600); }],
+        ['💬','司令塔AIに頼む',function(){ document.body.classList.add('chat-open'); setTimeout(function(){ document.getElementById('aQ').focus(); },250); }]];
+function qaOpen(){
+  var m=document.getElementById('qaMenu'), w=ME&&ME.can&&ME.can.ledgerWrite;
+  m.innerHTML=QA.map(function(x,i){ return (w||i===4)?'<button data-qa="'+i+'"><i>'+x[0]+'</i>'+x[1]+'</button>':''; }).join('');
+  m.hidden=!m.hidden;
+}
+document.getElementById('qaBtn').onclick=function(e){ e.stopPropagation(); qaOpen(); };
+document.getElementById('qaMenu').addEventListener('click', function(e){ var b=e.target.closest('[data-qa]'); if(!b) return; this.hidden=true; QA[Number(b.getAttribute('data-qa'))][2](); });
+
+/* ---------- スマホの下のメニュー ---------- */
+document.getElementById('bnav').addEventListener('click', function(e){
+  var b=e.target.closest('[data-bn]'); if(!b) return; var k=b.getAttribute('data-bn');
+  if(k==='ai'){ closeDrawers(); document.body.classList.add('chat-open'); return; }
+  if(k==='search'){ e.stopPropagation(); closeDrawers(); document.body.classList.add('search-open'); setTimeout(function(){ document.getElementById('gq').focus(); },50); return; }
+  if(k==='add'){ e.stopPropagation(); closeDrawers(); qaOpen(); return; }
+  tab(Number(k));
+});
 /* ---------- ホームの「今日やること」（あちこちの画面の「やること」を1か所に集める。見るだけで、何も送らない） ---------- */
 function drawTodo(){
   var box=document.getElementById('homeTodo'); if(!box) return;
@@ -4239,6 +4417,9 @@ function drawTodo(){
     }); }
     if(ads&&ads.campaigns){ var ap=ads.campaigns.reduce(function(n,c){ return n+(c.pending||0); },0);
       if(ap) add(2,'📢','Meta広告の承認待ちが '+ap+' 件あります','広告の文・画像・動画を見て承認します','t:16','見る'); }
+    var allN=apv+((cp&&cp.items)||[]).filter(function(p){ return p.status==='提案'; }).length+((pp&&pp.items)||[]).filter(function(p){ return p.status==='提案'; }).length
+      +((ads&&ads.campaigns)||[]).reduce(function(n,c){ return n+(c.pending||0); },0);
+    setAllBadge(allN);
     rows.sort(function(a,b){ return b.lv-a.lv; });
     var h='';
     if(!rows.length) h='<div class="row"><span class="what"><b>今日やることは、今のところありません 🎉</b><span>承認待ち・今日の投稿・今日の連絡・案内は、ここにまとめて出ます。</span></span></div>';
