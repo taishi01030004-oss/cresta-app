@@ -2557,7 +2557,7 @@ function apInside(){ try{ return !!localStorage.getItem('cresta-auth') || !!loca
 function appraisalHtml(r){ return apDoc(r, 'simple', apInside()); }
 function detailHtml(r){ return apDoc(r, 'detail', apInside()); }
 /* ---------- マイソク（物件の販売図面）を作る ----------
-   ・アプリの物件の情報・詳しい情報・写真・会社の設定から、A4 1枚の図面を作る（印刷・PDFで保存）
+   ・アプリの物件の情報・詳しい情報・写真・会社の設定から、A4 横1枚の図面を作る（印刷・PDFで保存）。写真が無ければ Google マップを載せる
    ・入っていない項目は空欄のまま。AIで文を作ったり、数字を足したりしない
    ・レインズ転記の物件は、元付業者の広告承諾を確かめるまで印刷できない */
 var MS_TRADE=['売主','代理','専属専任媒介','専任媒介','一般媒介','媒介'];
@@ -2584,41 +2584,70 @@ function msRows(p, d){
   if(!land) rows.push(['設備',d.equipment||'',0]);
   return rows;
 }
-function maisokuHtml(r, coName, co){
+/* おすすめポイント：アプリに入っている事実だけから作る（飾りの言葉は足さない。画面で直せる） */
+function msPoints(p, d){
+  var out=[], land=p.kind==='土地', mansion=p.kind==='マンション', tsubo=function(v){ return Math.round(Number(v)*0.3025*10)/10; };
+  if(p.station && p.walkMin!=null && p.walkMin<=15) out.push(p.station.replace(/駅$/,'')+'駅 徒歩'+p.walkMin+'分');
+  if(!mansion && p.landArea!=null && p.landArea>=165) out.push('土地 約'+tsubo(p.landArea)+'坪（'+Number(p.landArea).toLocaleString('ja-JP')+'㎡）');
+  if(!land && p.buildingArea!=null && p.buildingArea>=(mansion?70:100)) out.push((mansion?'専有面積 約':'建物 約')+tsubo(p.buildingArea)+'坪（'+Number(p.buildingArea).toLocaleString('ja-JP')+'㎡）');
+  if(!land && p.layout && /^[4-9]/.test(p.layout)) out.push(p.layout+'の間取り');
+  if(!land && p.builtYear){ var age=new Date().getFullYear()-Number(p.builtYear); if(age>=0 && age<=10) out.push('築'+age+'年（'+p.builtYear+'年築）'); }
+  if(!land && d.parking && /[2-9２-９]台|複数|以上/.test(d.parking)) out.push('駐車場 '+d.parking);
+  if(/即/.test(d.delivery||'')) out.push('引渡し '+d.delivery);
+  if(/空/.test(d.current||'')) out.push('現況 '+d.current);
+  if(d.landRight==='所有権' && mansion) out.push('土地権利 所有権');
+  if(d.zoning) out.push(d.zoning);
+  if(!land && d.equipment) out.push(String(d.equipment).slice(0,60));
+  return out.slice(0,6).map(function(x){ return '・'+x; }).join('\n');
+}
+function maisokuHtml(r, coName, co, me){
   var p=r.property, d=r.details||{}, med=r.mediation||{};
   var photos=(r.files||[]).filter(function(f){ return f.kind==='写真' && f.url; }).map(function(f){ return {url:f.url, name:f.name}; });
   var trade=MS_TRADE.indexOf(med.kind)>=0?med.kind:'';
+  var addr=(p.city||'')+(p.address||'');
   var data={p:p, rows:msRows(p,d), photos:photos, trade:trade, co:{name:(co&&co.displayName)||coName||'', license:(co&&co.license)||'', address:(co&&co.address)||'', phone:(co&&co.phone)||'', association:(co&&co.association)||''},
+    points:msPoints(p,d), remarks:d.remarks||'', addr:addr, me:me||{},
     reins:p.source==='レインズ転記', closed:p.status==='成約'||p.status==='取下げ', today:new Date().toLocaleDateString('ja-JP')};
-  var css='@page{size:A4;margin:8mm}*{box-sizing:border-box}body{font-family:"Hiragino Sans","Noto Sans JP",sans-serif;color:#111;margin:0;background:#e9ece9}'
-    +'.sheet{width:194mm;min-height:279mm;margin:10px auto;background:#fff;padding:5mm;display:flex;flex-direction:column;gap:2.5mm}'
-    +'.hd{background:#1f3d2e;color:#fff;padding:4mm 5mm;display:flex;justify-content:space-between;align-items:flex-end;gap:4mm;border-bottom:2mm solid #b8963e}'
-    +'.tag{display:inline-block;background:#b8963e;color:#1f3d2e;font-weight:700;padding:1mm 3mm;font-size:12px;margin-bottom:2mm}.ttl{font-size:20px;font-weight:700;line-height:1.3}'
-    +'.price{text-align:right;white-space:nowrap}.price small{display:block;font-size:11px;opacity:.85}.price b{font-size:34px;color:#f3e3b6;letter-spacing:.02em}'
-    +'.catch{font-size:17px;font-weight:700;color:#1f3d2e;border-left:2mm solid #b8963e;padding:1mm 3mm;min-height:8mm}'
-    +'.ph{display:grid;gap:2mm}.ph.n1{grid-template-columns:1fr}.ph.n2{grid-template-columns:1fr 1fr}.ph.n3,.ph.n4{grid-template-columns:2fr 1fr;grid-template-rows:1fr 1fr}'
-    +'.ph.n3 .p0,.ph.n4 .p0{grid-row:1/3}.ph.n4{grid-template-columns:2fr 1fr 1fr}.ph.n4 .p0{grid-row:1/3}.ph.n4 .p3{grid-column:2/4}'
-    +'.ph div{background:#f2f2f2 center/cover no-repeat;border:1px solid #ccc;min-height:30mm}.ph{height:78mm}'
-    +'.nophoto{border:2px dashed #bbb;color:#888;display:flex;align-items:center;justify-content:center;height:40mm;font-size:13px}'
-    +'.pt{border:1px solid #1f3d2e;padding:2mm 3mm;min-height:16mm;font-size:13px;white-space:pre-wrap}.pt h4,.rm h4{margin:0 0 1mm;font-size:12px;color:#1f3d2e}'
-    +'table{width:100%;border-collapse:collapse;font-size:12px}th,td{border:1px solid #9aa79f;padding:1.4mm 2mm;vertical-align:top}th{background:#eef3ef;text-align:left;width:22%;font-weight:600;white-space:nowrap}'
-    +'.rm{border:1px solid #9aa79f;padding:2mm 3mm;font-size:11.5px;min-height:12mm;white-space:pre-wrap}'
-    +'.ft{margin-top:auto;display:flex;border:2px solid #1f3d2e}.tr{background:#1f3d2e;color:#fff;padding:3mm;text-align:center;min-width:34mm;display:flex;flex-direction:column;justify-content:center}.tr small{font-size:10px}.tr b{font-size:16px;color:#f3e3b6}'
-    +'.co{padding:2.5mm 4mm;font-size:11.5px;line-height:1.55;flex:1}.co b{font-size:16px}.tel{font-size:18px;font-weight:700;color:#1f3d2e}'
-    +'.note{font-size:9.5px;color:#444}[contenteditable]{outline:1px dashed #b8963e;outline-offset:1px}[contenteditable]:empty:before{content:attr(data-ph);color:#999}'
-    +'.panel{width:194mm;margin:10px auto 0;background:#fff;border:1px solid #ccc;padding:10px 14px;font-size:13px;line-height:1.6}.panel .warn{background:#fff3cd;padding:6px 8px;margin:6px 0}.panel .ng{background:#fde2e1;padding:6px 8px;margin:6px 0;color:#8a1c14}'
-    +'.panel label{display:inline-flex;align-items:center;gap:4px;margin-right:12px}.panel img{width:64px;height:48px;object-fit:cover;vertical-align:middle;border:1px solid #ccc}'
+  var G='#1f3d2e', Au='#b8963e';
+  var css='@page{size:A4 landscape;margin:7mm}*{box-sizing:border-box}body{font-family:"Hiragino Sans","Noto Sans JP",sans-serif;color:#111;margin:0;background:#e9ece9}'
+    +'.sheet{width:283mm;height:196mm;margin:10px auto;background:#fff;padding:4mm;display:flex;flex-direction:column;gap:2mm;overflow:hidden}'
+    +'.hd{background:'+G+';color:#fff;padding:3mm 5mm;display:flex;justify-content:space-between;align-items:center;gap:5mm;border-bottom:1.6mm solid '+Au+'}'
+    +'.tag{display:inline-block;background:'+Au+';color:'+G+';font-weight:700;padding:.8mm 3mm;font-size:12px;margin-right:3mm;vertical-align:middle}.ttl{font-size:21px;font-weight:700;vertical-align:middle}'
+    +'.price{text-align:right;white-space:nowrap}.price small{font-size:12px;opacity:.85;margin-right:2mm}.price b{font-size:34px;color:#f3e3b6;letter-spacing:.02em}'
+    +'.catch{font-size:17px;font-weight:700;color:'+G+';border-left:2mm solid '+Au+';padding:.5mm 3mm;min-height:7mm}'
+    +'.body{flex:1;min-height:0;display:grid;grid-template-columns:57% 1fr;gap:3mm}'
+    +'.lc,.rc{display:flex;flex-direction:column;gap:2mm;min-height:0}'
+    +'.ph{flex:1;min-height:50mm;display:grid;gap:1.5mm}.ph.n1{grid-template-columns:1fr}.ph.n2{grid-template-columns:1fr 1fr}.ph.n3{grid-template-columns:2fr 1fr;grid-template-rows:1fr 1fr}.ph.n3 .p0{grid-row:1/3}'
+    +'.ph.n4{grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr}'
+    +'.ph>div{background:#f2f2f2 center/cover no-repeat;border:1px solid #ccc;position:relative;overflow:hidden;min-height:0}.ph iframe{position:absolute;inset:0;width:100%;height:100%;border:0}'
+    +'.ph .cap{position:absolute;left:0;bottom:0;background:rgba(31,61,46,.85);color:#fff;font-size:10px;padding:.5mm 2mm}'
+    +'.nophoto{flex:1;border:2px dashed #bbb;color:#888;display:flex;align-items:center;justify-content:center;font-size:13px;text-align:center;padding:4mm}'
+    +'.pt{border:1.5px solid '+G+';padding:1.5mm 3mm;font-size:12.5px;line-height:1.55;white-space:pre-wrap}.pt h4,.rm h4{margin:0 0 .8mm;font-size:12px;color:'+G+'}'
+    +'table{width:100%;border-collapse:collapse;font-size:11.5px}th,td{border:1px solid #9aa79f;padding:1.2mm 1.8mm;vertical-align:top}th{background:#eef3ef;text-align:left;width:19%;font-weight:600;white-space:nowrap}'
+    +'.rm{border:1px solid #9aa79f;padding:1.5mm 3mm;font-size:11.5px;line-height:1.5;flex:1;min-height:12mm;white-space:pre-wrap}'
+    +'.note{font-size:9px;color:#444}'
+    +'.ft{display:flex;border:2px solid '+G+';align-items:stretch}.tr{background:'+G+';color:#fff;padding:2mm 3mm;text-align:center;min-width:32mm;display:flex;flex-direction:column;justify-content:center}.tr small{font-size:10px}.tr b{font-size:15px;color:#f3e3b6}'
+    +'.co{padding:1.8mm 4mm;font-size:11px;line-height:1.5;flex:1}.co b{font-size:16px}.co .tel{font-size:16px;font-weight:700;color:'+G+'}'
+    +'.tan{border-left:1.5px solid '+Au+';padding:1.8mm 4mm;min-width:78mm;font-size:11px;line-height:1.5;display:flex;flex-direction:column;justify-content:center;background:#faf6ec}.tan small{color:#6b5a2e}.tan b{font-size:16px}.tan .tel{font-size:17px;font-weight:700;color:'+G+'}'
+    +'[contenteditable]{outline:1px dashed '+Au+';outline-offset:1px}[contenteditable]:empty:before{content:attr(data-ph);color:#999}'
+    +'.panel{width:283mm;margin:10px auto 0;background:#fff;border:1px solid #ccc;padding:10px 14px;font-size:13px;line-height:1.7}.panel .warn{background:#fff3cd;padding:6px 8px;margin:6px 0}.panel .ng{background:#fde2e1;padding:6px 8px;margin:6px 0;color:#8a1c14}'
+    +'.panel label{display:inline-flex;align-items:center;gap:4px;margin-right:12px}.panel img{width:64px;height:48px;object-fit:cover;vertical-align:middle;border:1px solid #ccc}.panel input[type=text],.panel input[type=tel]{font-size:13px;padding:3px 6px;width:150px}'
     +'button{font-size:14px;padding:6px 14px;cursor:pointer}button:disabled{opacity:.5;cursor:not-allowed}'
-    +'@media print{body{background:#fff}.sheet{margin:0;width:auto;min-height:auto;height:281mm}.panel{display:none}[contenteditable]{outline:none}[contenteditable]:empty:before{content:""}.nophoto{display:none}}';
+    +'@media print{body{background:#fff}.sheet{margin:0;width:auto;height:195mm}.panel{display:none}[contenteditable]{outline:none}[contenteditable]:empty:before{content:""}.nophoto{display:none}}';
   var js='var D='+JSON.stringify(data).replace(/</g,'\\u003c')+';'+[esc, msBoot].map(function(f){ return f.toString(); }).join('\n')+'\nmsBoot();';
   return '<!DOCTYPE html><html lang="ja"><head><meta charset="utf-8"><title>マイソク '+esc(p.title)+'</title><style>'+css+'</style></head><body>'
     +'<div class="panel" id="panel"></div><div class="sheet" id="sheet"></div><script>'+js+'<\/script></body></html>';
 }
-/* マイソクの画面の中で動く部分（写真の選択・取引態様・印刷前の確認） */
+/* マイソクの画面の中で動く部分（写真・地図の選択・取引態様・担当者・印刷前の確認） */
 function msBoot(){
-  var p=D.p, sel=D.photos.slice(0,4).map(function(_,i){ return i; }), keep={};
-  var catchText='', pointText='', remarkText='';
-  function txt(id, old){ var el=document.getElementById(id); return el?el.innerText.trim():old; }
+  var p=D.p, keep={}, KEY='cresta.maisoku.staff.'+(D.me.id||'me');
+  var useMap=!D.photos.length && !!D.addr, max=function(){ return useMap?3:4; };
+  var sel=D.photos.slice(0,max()).map(function(_,i){ return i; });
+  var catchText='', pointText=D.points||'', remarkText=D.remarks||'';
+  var staff={title:'', name:D.me.name||'', tel:''};
+  try{ var sv=JSON.parse(localStorage.getItem(KEY)||'null'); if(sv) staff=sv; }catch(e){}
+  function saveStaff(){ try{ localStorage.setItem(KEY, JSON.stringify(staff)); }catch(e){} }
+  function txt(id, old){ var el=document.getElementById(id); return el?el.innerText.replace(/\s+$/,''):old; }
   function missing(){
     var m=D.rows.filter(function(r){ return r[2] && !r[1]; }).map(function(r){ return r[0]; });
     if(p.deal==='賃貸'?p.rent==null:p.price==null) m.unshift(p.deal==='賃貸'?'賃料':'価格');
@@ -2630,47 +2659,60 @@ function msBoot(){
   }
   function sheet(){
     catchText=txt('msCatch',catchText); pointText=txt('msPoint',pointText); remarkText=txt('msRemark',remarkText);
-    var ph=sel.map(function(i){ return D.photos[i]; }).filter(Boolean);
+    var media=sel.map(function(i){ return D.photos[i]; }).filter(Boolean).map(function(f){ return {img:f.url}; });
+    if(useMap && D.addr) media.push({map:D.addr});
     var price=p.deal==='賃貸'?(p.rent!=null?(Math.round(p.rent/1e3)/10).toLocaleString('ja-JP')+'万円<span style="font-size:16px">/月</span>':'—'):(p.price!=null?(Math.round(p.price/1e3)/10).toLocaleString('ja-JP')+'万円':'—');
-    var h='<div class="hd"><div><span class="tag">'+esc((p.deal==='賃貸'?'賃貸':'売')+'・'+p.kind)+'</span><div class="ttl">'+esc(p.title)+'</div></div>'
+    var h='<div class="hd"><div><span class="tag">'+esc((p.deal==='賃貸'?'賃貸':'売')+'・'+p.kind)+'</span><span class="ttl">'+esc(p.title)+'</span></div>'
       +'<div class="price"><small>'+(p.deal==='賃貸'?'賃料':'価格')+'</small><b>'+price+'</b></div></div>'
       +'<div class="catch" id="msCatch" contenteditable="true" data-ph="（ここをクリックして、キャッチコピーを書けます）">'+esc(catchText)+'</div>';
-    h+= ph.length ? '<div class="ph n'+ph.length+'">'+ph.map(function(f,i){ return '<div class="p'+i+'" style="background-image:url(\''+String(f.url).replace(/'/g,'%27')+'\')"></div>'; }).join('')+'</div>'
-      : '<div class="nophoto">写真がありません（アプリの物件の「物件写真」に入れると、ここに出ます。この枠は印刷されません）</div>';
+    h+='<div class="body"><div class="lc">';
+    h+= media.length ? '<div class="ph n'+media.length+'">'+media.map(function(m,i){
+        if(m.map) return '<div class="p'+i+'"><iframe loading="eager" referrerpolicy="no-referrer-when-downgrade" src="https://maps.google.com/maps?q='+encodeURIComponent(m.map)+'&z=16&hl=ja&output=embed"></iframe><span class="cap">現地周辺地図</span></div>';
+        return '<div class="p'+i+'" style="background-image:url(\''+String(m.img).replace(/'/g,'%27')+'\')"></div>'; }).join('')+'</div>'
+      : '<div class="nophoto">写真も地図もありません（アプリの物件の「物件写真」に入れるか、上の枠で「地図を載せる」を選んでください。この枠は印刷されません）</div>';
     h+='<div class="pt"><h4>おすすめポイント</h4><div id="msPoint" contenteditable="true" data-ph="（ここをクリックして、物件のよいところを書けます）">'+esc(pointText)+'</div></div>';
+    h+='</div><div class="rc">';
     var rows=D.rows.slice(), half=Math.ceil(rows.length/2);
     var cell=function(r){ return r?'<th>'+esc(r[0])+'</th><td>'+(r[1]?esc(r[1]):'')+'</td>':'<th></th><td></td>'; };
     h+='<table>'; for(var i=0;i<half;i++) h+='<tr>'+cell(rows[i])+cell(rows[i+half])+'</tr>'; h+='</table>';
-    h+='<div class="rm"><h4>備考</h4><div id="msRemark" contenteditable="true" data-ph="（ここをクリックして、備考を書けます。例：私道負担、セットバック、告知事項など）">'+esc(remarkText)+'</div></div>';
-    h+='<div class="note">※ 掲載の内容は '+esc(D.today)+' 時点のものです。現況と異なる場合は現況を優先します。'+'</div>';
+    h+='<div class="rm"><h4>備考</h4><div id="msRemark" contenteditable="true" data-ph="（物件の「詳しい情報」の備考に入れると、ここに出ます。ここで直接書くこともできます）">'+esc(remarkText)+'</div></div>';
+    h+='<div class="note">※ 掲載の内容は '+esc(D.today)+' 時点のものです。現況と異なる場合は現況を優先します。'+(useMap?' 地図は目安です。':'')+'</div>';
+    h+='</div></div>';
     h+='<div class="ft"><div class="tr"><small>取引態様</small><b>'+esc(D.trade||'　')+'</b></div><div class="co"><b>'+esc(D.co.name)+'</b><br>'
-      +(D.co.license?esc(D.co.license)+'<br>':'')+(D.co.association?esc(D.co.association)+'<br>':'')+(D.co.address?esc(D.co.address)+'<br>':'')
-      +(D.co.phone?'<span class="tel">TEL '+esc(D.co.phone)+'</span>':'')+'</div></div>';
+      +(D.co.license?esc(D.co.license)+(D.co.association?'　'+esc(D.co.association):'')+'<br>':(D.co.association?esc(D.co.association)+'<br>':''))+(D.co.address?esc(D.co.address)+'<br>':'')
+      +(D.co.phone?'<span class="tel">TEL '+esc(D.co.phone)+'</span>':'')+'</div>';
+    if(staff.name||staff.tel) h+='<div class="tan"><small>担当'+(staff.title?'　'+esc(staff.title):'')+'</small><b>'+esc(staff.name)+'</b>'+(staff.tel?'<span class="tel">携帯 '+esc(staff.tel)+'</span>':'')+'</div>';
+    h+='</div>';
     document.getElementById('sheet').innerHTML=h;
   }
   function panel(){
     var m=missing(), blocked=D.reins && !keep.reins;
-    var h='<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><b style="font-size:15px">マイソク（この枠は印刷されません）</b>'
+    var h='<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><b style="font-size:15px">マイソク（A4横・この枠は印刷されません）</b>'
       +'<button id="msPrint"'+(blocked?' disabled':'')+'>印刷・PDFで保存</button></div>';
     if(D.reins) h+='<div class="ng"><b>この物件は「レインズ転記」です。</b>他社が元付の物件を、元付業者の承諾なく広告・チラシにすることはレインズの規程で禁止されています。'
       +'<br><label><input type="checkbox" id="msReins"'+(keep.reins?' checked':'')+'> 元付業者から、この図面で広告することの承諾をもらっています</label></div>';
     if(D.closed) h+='<div class="ng">この物件は「'+esc(p.status)+'」です。もう取引できない物件を広告に出すと、おとり広告になります。社内の記録用にだけ使ってください。</div>';
     h+='<div>取引態様：<select id="msTrade"><option value="">（選んでください）</option>'+['売主','代理','専属専任媒介','専任媒介','一般媒介','媒介'].map(function(t){ return '<option'+(t===D.trade?' selected':'')+'>'+t+'</option>'; }).join('')+'</select>'
       +' <span style="color:#666;font-size:12px">広告には取引態様の表示が必要です</span></div>';
-    if(D.photos.length) h+='<div style="margin-top:6px">載せる写真（4枚まで・選んだ順に大きく出ます）：<br>'+D.photos.map(function(f,i){ var k=sel.indexOf(i);
+    h+='<div>担当者：<label>役職<input type="text" id="msStT" value="'+esc(staff.title)+'" placeholder="例：営業部長"></label><label>氏名<input type="text" id="msStN" value="'+esc(staff.name)+'"></label><label>携帯<input type="tel" id="msStP" value="'+esc(staff.tel)+'" placeholder="080-0000-0000"></label>'
+      +'<span style="color:#666;font-size:12px">このパソコン（スマホ）に覚えておきます</span></div>';
+    if(D.addr) h+='<div><label><input type="checkbox" id="msMap"'+(useMap?' checked':'')+'> 地図を載せる（所在地「'+esc(D.addr)+'」の Google マップ）</label></div>';
+    if(D.photos.length) h+='<div style="margin-top:4px">載せる写真（'+max()+'枚まで・選んだ順に出ます）：<br>'+D.photos.map(function(f,i){ var k=sel.indexOf(i);
       return '<label><input type="checkbox" data-pick="'+i+'"'+(k>=0?' checked':'')+'><img src="'+esc(f.url)+'" alt="">'+(k>=0?'<b>'+(k+1)+'</b>':'')+'</label>'; }).join('')+'</div>';
-    var sh=document.getElementById('sheet'), used=0; Array.prototype.forEach.call(sh.children, function(c){ if(c.className!=='ft') used+=c.offsetHeight; });
-    var mm=(used+(sh.querySelector('.ft')||{offsetHeight:0}).offsetHeight)/(96/25.4)+2.5*(sh.children.length-1)+10;
-    if(mm>279) h+='<div class="ng">このままだと A4 1枚に収まりません（約'+Math.round(mm)+'mm）。写真を減らすか、おすすめポイント・備考を短くしてください。</div>';
+    var sh=document.getElementById('sheet');
+    if(sh.scrollHeight>sh.clientHeight+2) h+='<div class="ng">このままだと A4 横1枚に収まりません。おすすめポイント・備考を短くしてください。</div>';
     if(m.length) h+='<div class="warn"><b>入っていない項目：</b>'+m.map(esc).join('、')+'<br>物件の「詳しい情報」や会社の設定に入れてから作り直すか、印刷のあと手で書き足してください。広告に出すときは、表示が必要な項目がそろっているか確かめてください。</div>';
-    h+='<div style="color:#666;font-size:12px">点線の枠（キャッチコピー・おすすめポイント・備考）はクリックして書けます。書いた内容はこの画面だけで、アプリには保存されません。</div>';
+    h+='<div style="color:#666;font-size:12px">おすすめポイントは、アプリに入っている物件の情報から自動で作りました。点線の枠（キャッチコピー・おすすめポイント・備考）はクリックして直せます。直した内容はこの画面だけで、アプリには保存されません。</div>';
     document.getElementById('panel').innerHTML=h;
     var pb=document.getElementById('msPrint'); pb.onclick=function(){ if(!(D.reins && !keep.reins)) window.print(); };
     var rc=document.getElementById('msReins'); if(rc) rc.onchange=function(){ keep.reins=rc.checked; panel(); };
     document.getElementById('msTrade').onchange=function(e){ D.trade=e.target.value; sheet(); panel(); };
+    [['msStT','title'],['msStN','name'],['msStP','tel']].forEach(function(x){ var el=document.getElementById(x[0]);
+      el.onchange=function(){ staff[x[1]]=el.value.trim(); saveStaff(); sheet(); panel(); }; });
+    var mc=document.getElementById('msMap'); if(mc) mc.onchange=function(){ useMap=mc.checked; if(sel.length>max()) sel=sel.slice(0,max()); sheet(); panel(); };
     Array.prototype.forEach.call(document.querySelectorAll('[data-pick]'), function(c){
       c.onchange=function(){ var i=Number(c.getAttribute('data-pick')), k=sel.indexOf(i);
-        if(c.checked){ if(sel.length>=4){ c.checked=false; alert('写真は4枚までです。ほかの写真のチェックを外してから選んでください。'); return; } sel.push(i); } else if(k>=0) sel.splice(k,1);
+        if(c.checked){ if(sel.length>=max()){ c.checked=false; alert('写真は'+max()+'枚までです'+(useMap?'（地図で1枠使っています）':'')+'。ほかの写真のチェックを外してから選んでください。'); return; } sel.push(i); } else if(k>=0) sel.splice(k,1);
         sheet(); panel(); };
     });
   }
@@ -2682,8 +2724,9 @@ function openMaisoku(){
   var w=window.open('','_blank');
   if(!w){ alert('新しい画面を開けませんでした。ChromeやSafariでこのアプリを開くと、マイソクを作れます。'); return; }
   w.document.write('<p style="font-family:sans-serif">マイソクを作っています…</p>');
+  var me=ME&&ME.member?{id:ME.member.id||'', name:ME.member.name||''}:{};
   api('/api/company-profile').catch(function(){ return {}; }).then(function(c){
-    w.document.open(); w.document.write(maisokuHtml(r, c.name||'', c.profile||{})); w.document.close();
+    w.document.open(); w.document.write(maisokuHtml(r, c.name||'', c.profile||{}, me)); w.document.close();
   });
 }
 /* 査定書の画面から呼ばれる：物件に保存する（保存した日時を返す） */
@@ -3322,6 +3365,7 @@ var PD_SEL={
 };
 function pdInput(k, v){
   var opts=PD_SEL[k];
+  if(k==='remarks') return '<textarea data-dk="remarks" rows="3" placeholder="例：私道負担なし。セットバック約0.5㎡あり。">'+esc(v)+'</textarea>';
   if(!opts) return '<input data-dk="'+k+'" value="'+esc(v)+'">';
   var list=opts.slice(); if(v && list.indexOf(v)<0) list.push(v);
   return '<select data-dk="'+k+'"><option value="">（選ぶ）</option>'+list.map(function(o){ return '<option'+(o===v?' selected':'')+'>'+esc(o)+'</option>'; }).join('')+'<option value="__free">手入力…</option></select>';
@@ -3639,7 +3683,7 @@ function lgInit(){
 /* ---------- 顧客・物件管理（今日の追客・お客様／物件の詳細・案内・反響の取り込み） ---------- */
 var CRM={c:null, p:null, back:null, lists:null};
 var CRM_ACT=['電話','メール','LINE','来店','内見','メモ'];
-var CRM_DETAIL=[['structure','構造'],['floors','階数・所在階'],['parking','駐車場'],['delivery','引渡し時期'],['manageFee','管理費（円/月）'],['repairFee','修繕積立金（円/月）'],['zoning','用途地域'],['coverage','建ぺい率（%）'],['far','容積率（%）'],['road','接道'],['landRight','土地権利'],['current','現況'],['equipment','設備'],['url','掲載ページURL']];
+var CRM_DETAIL=[['structure','構造'],['floors','階数・所在階'],['parking','駐車場'],['delivery','引渡し時期'],['manageFee','管理費（円/月）'],['repairFee','修繕積立金（円/月）'],['zoning','用途地域'],['coverage','建ぺい率（%）'],['far','容積率（%）'],['road','接道'],['landRight','土地権利'],['current','現況'],['equipment','設備'],['remarks','備考（マイソクに載る）'],['url','掲載ページURL']];
 var CRM_OWNER=[['name','お名前'],['phone','電話'],['email','メール'],['address','住所'],['memo','メモ']];
 var CRM_REACT=['とても良い','良い','ふつう','合わない'];
 function crmBox(){ return document.getElementById('crmView'); }
@@ -3890,7 +3934,7 @@ function crmPropertyRender(r, stay){
       +(w?'<div class="inl" style="padding:0 0 8px;gap:6px;flex-wrap:wrap"><button class="btn sm" data-pdzone="'+esc(p.id)+'">🗺 住所から用途地域・建ぺい率・容積率を調べる</button>'
         +'</div><div class="state" id="pdAuto" style="padding:0 0 6px">謄本・公図・マイソクなどは、下の「保存書類」に入れるとAIが読み取ってここに入れます。調べた・読み取った内容は欄に入るだけなので、確かめてから「保存する」を押してください。</div>':'')
       +'<div class="lform" style="padding:0" id="pdF">'+CRM_DETAIL.map(function(d){
-      var v=r.details[d[0]]||''; return '<label class="'+(d[0]==='equipment'||d[0]==='url'?'wide':'')+'">'+esc(d[1])+(w?pdInput(d[0], v):'<span>'+esc(v||'—')+'</span>')+'</label>';
+      var v=r.details[d[0]]||''; return '<label class="'+(d[0]==='equipment'||d[0]==='url'||d[0]==='remarks'?'wide':'')+'">'+esc(d[1])+(w?pdInput(d[0], v):'<span>'+esc(v||'—')+'</span>')+'</label>';
     }).join('')+'</div>'+(w?'<div class="bar"><button class="btn main sm" data-pdsave="1">保存する</button><span class="state" id="pdSt"></span></div>':'')+'</div>';
     h+=pfDocsCard(r, p, w);
     h+=pfPhotosCard(r, p, w);
