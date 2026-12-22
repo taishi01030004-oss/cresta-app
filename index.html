@@ -675,6 +675,7 @@
         <button class="btn main" id="lgNew">＋ 新しく登録</button>
         <label class="btn main" id="lgDocW" style="cursor:pointer">📄 資料から登録（PDF・写真）<input type="file" id="lgDoc" accept="application/pdf,image/jpeg,image/png,image/webp" style="display:none"></label>
         <label class="btn" style="cursor:pointer">CSVを取り込む<input type="file" id="lgFile" accept=".csv,text/csv" style="display:none"></label>
+        <label class="btn" id="lgHpW" style="cursor:pointer" title="ワールドのホームページの物件データ（properties.csv）から、契約などになった物件だけを選んで登録します">🏠 HPの物件を読み込む<input type="file" id="lgHp" accept=".csv,text/csv" style="display:none"></label>
         <button class="btn sm" id="lgTpl">見本のCSV</button>
       </span>
     </div>
@@ -735,12 +736,13 @@
     <div class="inl" style="padding:0 0 10px">
       <select id="ppSns"><option value="">すべてのSNS</option><option>X</option><option>Threads</option><option>Instagram</option><option>その他</option></select>
       <select id="ppSt"><option value="">すべての状態</option><option>提案</option><option>下書き</option><option>予定</option><option>投稿済み</option><option>却下</option></select>
-      <button class="btn main" id="ppAi">🤖 AIに投稿を提案してもらう</button>
+      <button class="btn main" id="ppWeek">🗓 今週の3本をおまかせ</button>
+      <button class="btn" id="ppAi">🤖 AIに投稿を提案してもらう</button>
       <button class="btn" id="ppNew">＋ 投稿を記録</button>
     </div>
     <div id="ppForm"></div>
     <div class="card" id="ppList"><div class="row"><span class="what"><span>読み込んでいます…</span></span></div></div>
-    <div class="note">AIが作った投稿案は「提案」として入り、オーナー・管理者が承認すると「予定」になります（文を直してから承認もできます）。広告だと分かるように、文の最後に「#PR」と紹介リンクが付きます。ここから自動で投稿はしないので、実際の投稿は「文をコピー」して各アプリか、今のSNSの仕組みで行ってください。</div>
+    <div class="note">AIが作った投稿案は「提案」として入り、オーナー・管理者が承認すると「予定」になります（文を直してから承認もできます）。広告だと分かるように、文の最後に「#PR」と紹介リンクが付きます。承認するときに「自動で投稿する」を入れておくと、予定の時間につないだSNSへ投稿されます。<br>「今週の3本をおまかせ」は、登録してある商品（紹介リンクのあるもの）から、しばらく紹介していない順に選び、月・水・金の12時のThreads投稿案を作ります。週の途中で押したときは、その週の残りの日の分だけ作ります。一度使うと、毎週日曜の20時に次の週の分が自動で「提案」に入り、LINEでお知らせします。</div>
   </section>
 
   <section id="s13">
@@ -3133,6 +3135,7 @@ function lgTabs(k){
 function lgKind(k){
   LG.kind=k; lgTabs(k);
   document.getElementById('lgDocW').style.display = k==='property' ? '' : 'none';
+  document.getElementById('lgHpW').style.display = k==='property' ? '' : 'none';
   var isInbox=(k==='inbox');
   ['lgQ','lgS','lgGo'].forEach(function(id){ document.getElementById(id).style.display=isInbox?'none':''; });
   if(isInbox){ document.getElementById('lgW').style.display='none'; document.getElementById('lgForm').innerHTML=''; document.getElementById('lgMsg').innerHTML=''; inboxLoad(); return; }
@@ -3589,6 +3592,51 @@ function lgImport(file){
     document.getElementById('lgYes').onclick=function(){ msg.innerHTML='<div class="note">取り込んでいます…</div>'; next(); };
   }).catch(function(e){ msg.innerHTML='<div class="note warn">'+esc(e.message)+'</div>'; });
 }
+// ワールドのHPの物件データ（properties.csv）から、契約などになった物件だけを選んで登録する。
+// 同じHP物件番号は二度登録しない（サーバー側で確かめる）。写真は読み込まない
+function lgHpImport(file){
+  var msg=document.getElementById('lgMsg');
+  msg.innerHTML='<div class="note">読み込んでいます…</div>';
+  file.arrayBuffer().then(function(buf){
+    var rows=lgCsv(lgDecode(buf));
+    if(rows.length<2) throw new Error('見出しの行と、物件の行が必要です');
+    var head=rows[0].map(function(h){ return h.trim(); });
+    if(['物件番号','取引','種別','物件名'].some(function(c){ return head.indexOf(c)<0; })) throw new Error('ワールドのHPの物件データ（properties.csv）ではないようです。HPのフォルダの src/data/properties.csv を選んでください');
+    var data=rows.slice(1).map(function(r){ var o={}; head.forEach(function(h,j){ o[h]=r[j]==null?'':r[j].trim(); }); return o; })
+      .filter(function(o){ return o['物件番号'] && !/^S-/.test(o['物件番号']); });
+    if(!data.length) throw new Error('読み込める物件がありません（S- で始まる見本の物件は出しません）');
+    var price=function(o){ var n=Number(String(o['価格']).replace(/[^\d.]/g,'')); if(!o['価格']||!isFinite(n)) return '—'; return o['取引']==='売買' ? n.toLocaleString('ja-JP')+'万円' : n.toLocaleString('ja-JP')+'円/月'; };
+    function draw(q){
+      var list=data.filter(function(o){ return !q || [o['物件番号'],o['物件名'],o['市区町村'],o['町名'],o['種別']].join(' ').indexOf(q)>=0; });
+      document.getElementById('hpRows').innerHTML=list.length ? list.map(function(o){ var i=data.indexOf(o);
+        return '<label class="row" style="cursor:pointer;gap:10px"><input type="checkbox" data-hp="'+i+'"'+(o._on?' checked':'')+'><span class="what"><span><b>'+esc(o['物件番号'])+'</b>　'+esc(o['物件名'])+'</span>'
+          +'<span class="sub">'+esc(o['取引']+'・'+o['種別'])+'　'+esc(price(o))+'　'+esc((o['市区町村']||'')+(o['町名']||''))+(o['公開']&&o['公開']!=='公開'?'　（'+esc(o['公開'])+'）':'')+'</span></span></label>'; }).join('')
+        : '<div class="row"><span class="what"><span>見つかりません</span></span></div>';
+      Array.prototype.forEach.call(document.querySelectorAll('[data-hp]'), function(c){ c.onchange=function(){ data[+c.getAttribute('data-hp')]._on=c.checked; count(); }; });
+    }
+    function count(){ var n=data.filter(function(o){ return o._on; }).length; var b=document.getElementById('hpGo'); b.textContent='選んだ物件をアプリに登録（'+n+'件）'; b.disabled=!n; }
+    msg.innerHTML='<div class="card" style="padding:14px"><h3 style="margin:0 0 6px">HPの物件を読み込む</h3>'
+      +'<div class="note">契約などになった物件にだけチェックを入れてください（HPの物件は、ふだんはアプリに入れません）。状態は「商談中」で登録され、HPの物件番号は物件のメモに残ります。写真は読み込みません。</div>'
+      +'<div class="inl" style="padding:8px 0"><input id="hpQ" placeholder="物件番号・物件名・地域でしぼる"> <button class="btn" id="hpNo">やめる</button></div>'
+      +'<div id="hpRows" style="max-height:420px;overflow:auto"></div>'
+      +'<div style="padding-top:10px"><button class="btn main" id="hpGo" disabled>選んだ物件をアプリに登録（0件）</button></div><div id="hpRes"></div></div>';
+    draw('');
+    document.getElementById('hpQ').oninput=function(e){ draw(e.target.value.trim()); };
+    document.getElementById('hpNo').onclick=function(){ msg.innerHTML=''; };
+    document.getElementById('hpGo').onclick=function(){
+      var sel=data.filter(function(o){ return o._on; }).map(function(o){ var c={}; Object.keys(o).forEach(function(k){ if(k!=='_on') c[k]=o[k]; }); return c; });
+      if(!sel.length) return;
+      var b=this; b.disabled=true; b.textContent='登録しています…';
+      api('/api/hp-prop-import',{rows:sel}).then(function(r){
+        document.getElementById('hpRes').innerHTML='<div class="note">'
+          +(r.added.length?'登録しました（'+r.added.length+'件）：<br>'+r.added.map(function(a){ return '・<a href="#" data-hpopen="'+esc(a.id)+'">'+esc(a.no+'　'+a.title)+'</a>'; }).join('<br>'):'新しく登録した物件はありません')
+          +(r.skipped.length?'<br><span style="color:var(--bad)">登録しなかった物件（'+r.skipped.length+'件）：</span><br>'+r.skipped.map(function(x){ return esc('・'+x.no+'：'+x.reason); }).join('<br>'):'')+'</div>';
+        Array.prototype.forEach.call(document.querySelectorAll('[data-hpopen]'), function(a){ a.onclick=function(e){ e.preventDefault(); crmProperty(a.getAttribute('data-hpopen')); }; });
+        data.forEach(function(o){ o._on=false; }); draw(document.getElementById('hpQ').value.trim()); count(); lgLoad();
+      }).catch(function(e){ document.getElementById('hpRes').innerHTML='<div class="note warn">'+esc(e.message)+'</div>'; count(); });
+    };
+  }).catch(function(e){ msg.innerHTML='<div class="note warn">'+esc(e.message)+'</div>'; });
+}
 function lgInit(){
   if(LG.loaded) return; LG.loaded=true;
   document.getElementById('lgP').onclick=function(){ lgKind('property'); };
@@ -3606,6 +3654,7 @@ function lgInit(){
   document.getElementById('lgNew').onclick=function(){ lgForm(null); };
   document.getElementById('lgDoc').onchange=function(e){ var f=e.target.files[0]; if(f) lgFromDoc(f); e.target.value=''; };
   document.getElementById('lgFile').onchange=function(e){ var f=e.target.files[0]; if(f) lgImport(f); e.target.value=''; };
+  document.getElementById('lgHp').onchange=function(e){ var f=e.target.files[0]; if(f) lgHpImport(f); e.target.value=''; };
   document.getElementById('lgTpl').onclick=function(){
     var blob=new Blob(['﻿'+LG_DEF[LG.kind].tpl],{type:'text/csv'}), a=document.createElement('a');
     a.href=URL.createObjectURL(blob); a.download=(LG.kind==='property'?'物件台帳_見本':'顧客台帳_見本')+'.csv'; a.click();
@@ -5957,7 +6006,7 @@ function ppLoad(){
   var box=document.getElementById('ppList');
   api('/api/pposts',{}).then(function(r){
     var sns=document.getElementById('ppSns').value, st=document.getElementById('ppSt').value;
-    PP.items=r.items; PP.w=r.canWrite; PP.canAuto=!!r.canAuto; PP.conn=r.snsConnected||[]; document.getElementById('ppNew').style.display=r.canWrite?'':'none';
+    PP.items=r.items; PP.w=r.canWrite; PP.canAuto=!!r.canAuto; PP.conn=r.snsConnected||[]; document.getElementById('ppNew').style.display=document.getElementById('ppWeek').style.display=r.canWrite?'':'none';
     var props=r.items.filter(function(p){ return p.status==='提案'; }).length, nb=document.getElementById('navProp');
     if(nb){ nb.style.display=props?'':'none'; nb.textContent=props; }
     var list=r.items.filter(function(p){ return (!sns||p.sns===sns) && (!st||p.status===st); });
@@ -5971,7 +6020,7 @@ function ppLoad(){
     var flash=PP.flashMsg&&PP.flashUntil>Date.now()?'<div class="row"><span class="what"><b style="color:var(--gold)">'+esc(PP.flashMsg)+'</b></span></div>':'';
     box.innerHTML=flash+hid+(props?'<div class="row"><span class="what"><b style="color:var(--gold)">承認を待っている提案が'+props+'件あります</b></span></div>':'')+list.map(function(p){
       if(p.status==='提案') return '<div class="row" style="flex-wrap:wrap;background:rgba(201,162,75,.06)"><span class="badge">'+esc(p.sns)+'</span><span class="badge" style="border-color:var(--gold);color:var(--gold)">提案（AI）</span>'
-        +'<span class="what"><b>'+esc(p.itemName||'（商品なし）')+'</b><span style="white-space:pre-wrap;display:block;margin-top:4px">'+esc(p.body||'')+'</span>'+ppImgs(p, r.canWrite)+'</span>'
+        +(p.postAt?'<span class="when">予定の案 '+esc(crmWhen(p.postAt))+'</span>':'')+'<span class="what"><b>'+esc(p.itemName||'（商品なし）')+'</b><span style="white-space:pre-wrap;display:block;margin-top:4px">'+esc(p.body||'')+'</span>'+ppImgs(p, r.canWrite)+'</span>'
         +'<span style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">'+(canDecide?'<button class="btn sm main" data-ppok="'+esc(p.id)+'">承認する</button><button class="btn sm" data-ppng="'+esc(p.id)+'">却下</button>':'<span class="state">オーナー・管理者の承認待ち</span>')+'</span>'
         +'<div id="pp-'+esc(p.id)+'" style="flex-basis:100%"></div></div>';
       var busy=p.publishStatus==='投稿中'||p.publishStatus==='完了';
@@ -6099,6 +6148,18 @@ function ppAiForm(itemId){
   }).catch(function(e){ box.innerHTML='<div class="state">'+esc(e.message)+'</div>'; });
 }
 document.getElementById('ppAi').onclick=function(){ ppAiForm(null); };
+/* 今週の3本をおまかせ：登録済みの商品から「提案」を作る（承認するまで投稿しない） */
+document.getElementById('ppWeek').onclick=function(){
+  var b=this, box=document.getElementById('ppForm'), lb=b.textContent;
+  box.removeAttribute('data-k'); b.disabled=true; b.textContent='AIが作っています…（1〜2分）';
+  api('/api/ppost-week',{}).then(function(r){
+    var m=r.made?r.made+'本の案を「提案」として入れました。文を確かめて承認してください（承認するまで投稿されません）。'
+      :(r.already?'この週（'+r.week+'）のおまかせは、もう作ってあります。':'');
+    box.innerHTML='<div class="note">'+esc(m+(r.reason?' '+r.reason+'。':''))+'</div>';
+    document.getElementById('ppSt').value=''; ppLoad();
+  }).catch(function(er){ box.innerHTML='<div class="note" style="color:var(--bad)">'+esc(er.message)+'</div>'; ppLoad(); })
+    .then(function(){ b.disabled=false; b.textContent=lb; });
+};
 function tomorrowNoon(){ var j=jst(new Date(Date.now()+86400000)); return j.getFullYear()+'-'+z(j.getMonth()+1)+'-'+z(j.getDate())+'T12:00'; }
 document.getElementById('ppSns').onchange=ppLoad; document.getElementById('ppSt').onchange=ppLoad;
 document.getElementById('s12').addEventListener('click', function(e){
@@ -6114,7 +6175,7 @@ document.getElementById('s12').addEventListener('click', function(e){
     if(bx.innerHTML){ bx.innerHTML=''; return; }
     bx.innerHTML='<div class="card" style="padding:10px 14px;margin:8px 0"><div class="lform" style="padding:0">'
       +'<label>投稿するSNS<select data-ok="sns">'+ppSnsChoices().map(function(x){ return '<option'+((pp&&pp.sns)===x?' selected':'')+'>'+x+'</option>'; }).join('')+'</select></label>'
-      +'<label>投稿する日時'+dtHtml('data-ok="postAt"', tomorrowNoon())+'</label>'
+      +'<label>投稿する日時'+dtHtml('data-ok="postAt"', (pp&&pp.postAt&&Date.parse(pp.postAt)>Date.now()+600000)?jstInput(pp.postAt):tomorrowNoon())+'</label>'
       +'<label class="wide">投稿の文（直してから承認できます）<textarea data-ok="body" rows="5">'+esc(pp&&pp.body||'')+'</textarea></label>'
       +ppAutoField(pp&&pp.sns, PP.conn.indexOf(pp&&pp.sns)>=0)
       +'</div><div class="bar"><button class="btn main sm" data-ppokgo="'+esc(a)+'">承認して投稿予定に入れる</button><span class="state" data-okst></span></div></div>';
