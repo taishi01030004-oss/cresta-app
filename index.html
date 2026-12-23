@@ -675,7 +675,7 @@
         <button class="btn main" id="lgNew">＋ 新しく登録</button>
         <label class="btn main" id="lgDocW" style="cursor:pointer">📄 資料から登録（PDF・写真）<input type="file" id="lgDoc" accept="application/pdf,image/jpeg,image/png,image/webp" style="display:none"></label>
         <label class="btn" style="cursor:pointer">CSVを取り込む<input type="file" id="lgFile" accept=".csv,text/csv" style="display:none"></label>
-        <label class="btn" id="lgHpW" style="cursor:pointer" title="ワールドのホームページの物件データ（properties.csv）から、契約などになった物件だけを選んで登録します">🏠 HPの物件を読み込む<input type="file" id="lgHp" accept=".csv,text/csv" style="display:none"></label>
+        <label class="btn" id="lgHpW" style="cursor:pointer" title="ワールドのホームページの物件データから、契約などになった物件だけを選んで登録します。選ぶファイル：マイドライブ → 不動産システム用 → 05_ワールドHPリニューアル → アプリ用 → HP全物件.csv">🏠 HPの物件を読み込む<input type="file" id="lgHp" accept=".csv,text/csv" style="display:none"></label>
         <button class="btn sm" id="lgTpl">見本のCSV</button>
       </span>
     </div>
@@ -3592,8 +3592,10 @@ function lgImport(file){
     document.getElementById('lgYes').onclick=function(){ msg.innerHTML='<div class="note">取り込んでいます…</div>'; next(); };
   }).catch(function(e){ msg.innerHTML='<div class="note warn">'+esc(e.message)+'</div>'; });
 }
-// ワールドのHPの物件データ（properties.csv）から、契約などになった物件だけを選んで登録する。
+// ワールドのHPの物件データ（HP全物件.csv。見出しが同じなら従来の properties.csv も可）から、契約などになった物件だけを選んで登録する。
+// 1万件をこえるので、一度に描くのは HP_SHOW 件まで。選んだ物件は、しぼり込みを変えても上の「選んだ物件」に残る
 // 同じHP物件番号は二度登録しない（サーバー側で確かめる）。写真は読み込まない
+var HP_SHOW=100, HP_MAX=50; // HP_MAX はサーバーの HP_MAX_ROWS と同じ
 function lgHpImport(file){
   var msg=document.getElementById('lgMsg');
   msg.innerHTML='<div class="note">読み込んでいます…</div>';
@@ -3601,38 +3603,58 @@ function lgHpImport(file){
     var rows=lgCsv(lgDecode(buf));
     if(rows.length<2) throw new Error('見出しの行と、物件の行が必要です');
     var head=rows[0].map(function(h){ return h.trim(); });
-    if(['物件番号','取引','種別','物件名'].some(function(c){ return head.indexOf(c)<0; })) throw new Error('ワールドのHPの物件データ（properties.csv）ではないようです。HPのフォルダの src/data/properties.csv を選んでください');
+    if(['物件番号','取引','種別','物件名'].some(function(c){ return head.indexOf(c)<0; })) throw new Error('ワールドのHPの物件データではないようです。「マイドライブ → 不動産システム用 → 05_ワールドHPリニューアル → アプリ用 → HP全物件.csv」を選んでください');
     var data=rows.slice(1).map(function(r){ var o={}; head.forEach(function(h,j){ o[h]=r[j]==null?'':r[j].trim(); }); return o; })
       .filter(function(o){ return o['物件番号'] && !/^S-/.test(o['物件番号']); });
-    if(!data.length) throw new Error('読み込める物件がありません（S- で始まる見本の物件は出しません）');
+    if(!data.length) throw new Error('読み込める物件がありません（S- で始まる見本の物件は出しません）。「マイドライブ → 不動産システム用 → 05_ワールドHPリニューアル → アプリ用 → HP全物件.csv」を選んでください');
     var price=function(o){ var n=Number(String(o['価格']).replace(/[^\d.]/g,'')); if(!o['価格']||!isFinite(n)) return '—'; return o['取引']==='売買' ? n.toLocaleString('ja-JP')+'万円' : n.toLocaleString('ja-JP')+'円/月'; };
+    // しぼり込み用の文字を先に作っておく（1文字打つたびに作り直さない）
+    var hay=data.map(function(o){ return [o['物件番号'],o['物件名'],o['市区町村'],o['町名'],o['種別']].join(' '); });
+    var picked=[]; // 選んだ物件の番号（data の何番目か）
+    var num=function(n){ return n.toLocaleString('ja-JP'); };
+    function line(i){ var o=data[i];
+      return '<span class="what"><span><b>'+esc(o['物件番号'])+'</b>　'+esc(o['物件名'])+'</span>'
+        +'<span class="sub">'+esc(o['取引']+'・'+o['種別'])+'　'+esc(price(o))+'　'+esc((o['市区町村']||'')+(o['町名']||''))+(o['公開']&&o['公開']!=='公開'?'　（'+esc(o['公開'])+'）':'')+'</span></span>'; }
     function draw(q){
-      var list=data.filter(function(o){ return !q || [o['物件番号'],o['物件名'],o['市区町村'],o['町名'],o['種別']].join(' ').indexOf(q)>=0; });
-      document.getElementById('hpRows').innerHTML=list.length ? list.map(function(o){ var i=data.indexOf(o);
-        return '<label class="row" style="cursor:pointer;gap:10px"><input type="checkbox" data-hp="'+i+'"'+(o._on?' checked':'')+'><span class="what"><span><b>'+esc(o['物件番号'])+'</b>　'+esc(o['物件名'])+'</span>'
-          +'<span class="sub">'+esc(o['取引']+'・'+o['種別'])+'　'+esc(price(o))+'　'+esc((o['市区町村']||'')+(o['町名']||''))+(o['公開']&&o['公開']!=='公開'?'　（'+esc(o['公開'])+'）':'')+'</span></span></label>'; }).join('')
+      var show=[], hit=0;
+      for(var i=0;i<data.length;i++){ if(!q || hay[i].indexOf(q)>=0){ hit++; if(show.length<HP_SHOW) show.push(i); } }
+      document.getElementById('hpRows').innerHTML=hit ? show.map(function(i){
+        return '<label class="row" style="cursor:pointer;gap:10px"><input type="checkbox" data-hp="'+i+'"'+(picked.indexOf(i)>=0?' checked':'')+'>'+line(i)+'</label>'; }).join('')
+        +(hit>show.length?'<div class="note">ほか'+num(hit-show.length)+'件。物件番号や物件名でしぼってください</div>':'')
         : '<div class="row"><span class="what"><span>見つかりません</span></span></div>';
-      Array.prototype.forEach.call(document.querySelectorAll('[data-hp]'), function(c){ c.onchange=function(){ data[+c.getAttribute('data-hp')]._on=c.checked; count(); }; });
+      document.getElementById('hpRows').scrollTop=0;
     }
-    function count(){ var n=data.filter(function(o){ return o._on; }).length; var b=document.getElementById('hpGo'); b.textContent='選んだ物件をアプリに登録（'+n+'件）'; b.disabled=!n; }
-    msg.innerHTML='<div class="card" style="padding:14px"><h3 style="margin:0 0 6px">HPの物件を読み込む</h3>'
+    function count(){
+      var n=picked.length, over=n-HP_MAX, b=document.getElementById('hpGo');
+      b.textContent='選んだ物件をアプリに登録（'+n+'件）'; b.disabled=!n||over>0;
+      document.getElementById('hpSel').innerHTML=n ? '<div style="font-weight:700;padding:6px 0">選んだ物件（'+n+'件）</div>'
+        +'<div style="max-height:200px;overflow:auto">'+picked.map(function(i){ return '<div class="row" style="gap:10px">'+line(i)+'<button class="btn sm" style="margin-left:auto;flex:none" data-hpoff="'+i+'">はずす</button></div>'; }).join('')+'</div>' : '';
+      document.getElementById('hpOver').innerHTML=over>0 ? '<div class="note warn">一度に登録できるのは'+HP_MAX+'件までです。あと'+over+'件はずしてください（残りは、登録したあとにもう一度選べます）</div>' : '';
+    }
+    msg.innerHTML='<div class="card" style="padding:14px"><h3 style="margin:0 0 6px">HPの物件を読み込む（全'+num(data.length)+'件）</h3>'
       +'<div class="note">契約などになった物件にだけチェックを入れてください（HPの物件は、ふだんはアプリに入れません）。状態は「商談中」で登録され、HPの物件番号は物件のメモに残ります。写真は読み込みません。</div>'
+      +'<div id="hpSel"></div>'
       +'<div class="inl" style="padding:8px 0"><input id="hpQ" placeholder="物件番号・物件名・地域でしぼる"> <button class="btn" id="hpNo">やめる</button></div>'
       +'<div id="hpRows" style="max-height:420px;overflow:auto"></div>'
-      +'<div style="padding-top:10px"><button class="btn main" id="hpGo" disabled>選んだ物件をアプリに登録（0件）</button></div><div id="hpRes"></div></div>';
+      +'<div id="hpOver"></div><div style="padding-top:10px"><button class="btn main" id="hpGo" disabled>選んだ物件をアプリに登録（0件）</button></div><div id="hpRes"></div></div>';
     draw('');
     document.getElementById('hpQ').oninput=function(e){ draw(e.target.value.trim()); };
+    document.getElementById('hpRows').onchange=function(e){ var a=e.target.getAttribute('data-hp'); if(a===null) return;
+      var i=+a, at=picked.indexOf(i); if(e.target.checked){ if(at<0) picked.push(i); } else if(at>=0) picked.splice(at,1); count(); };
+    document.getElementById('hpSel').onclick=function(e){ var a=e.target.getAttribute('data-hpoff'); if(a===null) return;
+      picked=picked.filter(function(i){ return i!==+a; });
+      var c=document.querySelector('[data-hp="'+a+'"]'); if(c) c.checked=false; count(); };
     document.getElementById('hpNo').onclick=function(){ msg.innerHTML=''; };
     document.getElementById('hpGo').onclick=function(){
-      var sel=data.filter(function(o){ return o._on; }).map(function(o){ var c={}; Object.keys(o).forEach(function(k){ if(k!=='_on') c[k]=o[k]; }); return c; });
-      if(!sel.length) return;
+      var sel=picked.map(function(i){ return data[i]; });
+      if(!sel.length || sel.length>HP_MAX) return;
       var b=this; b.disabled=true; b.textContent='登録しています…';
       api('/api/hp-prop-import',{rows:sel}).then(function(r){
         document.getElementById('hpRes').innerHTML='<div class="note">'
           +(r.added.length?'登録しました（'+r.added.length+'件）：<br>'+r.added.map(function(a){ return '・<a href="#" data-hpopen="'+esc(a.id)+'">'+esc(a.no+'　'+a.title)+'</a>'; }).join('<br>'):'新しく登録した物件はありません')
           +(r.skipped.length?'<br><span style="color:var(--bad)">登録しなかった物件（'+r.skipped.length+'件）：</span><br>'+r.skipped.map(function(x){ return esc('・'+x.no+'：'+x.reason); }).join('<br>'):'')+'</div>';
         Array.prototype.forEach.call(document.querySelectorAll('[data-hpopen]'), function(a){ a.onclick=function(e){ e.preventDefault(); crmProperty(a.getAttribute('data-hpopen')); }; });
-        data.forEach(function(o){ o._on=false; }); draw(document.getElementById('hpQ').value.trim()); count(); lgLoad();
+        picked=[]; draw(document.getElementById('hpQ').value.trim()); count(); lgLoad();
       }).catch(function(e){ document.getElementById('hpRes').innerHTML='<div class="note warn">'+esc(e.message)+'</div>'; count(); });
     };
   }).catch(function(e){ msg.innerHTML='<div class="note warn">'+esc(e.message)+'</div>'; });
