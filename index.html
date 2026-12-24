@@ -5658,6 +5658,8 @@ function cpMetrics(p){
   var m=p.metrics; if(!m) return p.status==='投稿済み'&&p.publishStatus==='完了'&&p.sns!=='X'?'<span class="state" style="display:block;margin-top:4px">反応はまだ取れていません（投稿から数時間で入ります）</span>':'';
   var parts=[['views','👁 表示'],['reach','👤 届いた人'],['likes','❤ いいね'],['comments','💬 コメント'],['reposts','🔁 リポスト'],['shares','↗ シェア'],['saves','🔖 保存']].filter(function(k){ return m[k[0]]!=null; })
     .map(function(k){ return k[1]+' <b>'+Number(m[k[0]]).toLocaleString('ja-JP')+'</b>'; });
+  if(m.watchMs!=null) parts.push('⏱ 平均で見られた時間 <b>'+(m.watchMs/1000).toFixed(1)+'秒</b>');
+  if(m.skipRate!=null) parts.push('⏭ 最初の3秒で離れた人 <b>'+Number(m.skipRate).toFixed(0)+'%</b>');
   return '<span style="display:block;margin-top:4px;font-size:13px">'+parts.join('　')+(p.metricsAt?' <span class="state">（'+esc(crmWhen(p.metricsAt))+' 時点）</span>':'')+'</span>';
 }
 /* リール（縦の動画）：投稿に「表紙の画像」と「動画（.mp4）」が付いているとき */
@@ -6226,7 +6228,7 @@ function crHtml(r){
   h+='<div style="margin-top:10px"><b>テーマ別の投稿数</b>　'+th.map(function(k){ return esc(k)+' '+r.byTheme[k]+'件'; }).join('　')+'</div>';
   if(r.top.length) h+='<div style="margin-top:12px"><b>よく見られた投稿</b>'+r.top.map(function(p,i){
     return '<div style="padding:6px 0;border-bottom:1px solid var(--line);font-size:13.5px">'+(i+1)+'. '+(CP_ICON[p.sns]||'')+' '+esc(p.postAt?crmWhen(p.postAt):'')+(p.theme?'【'+esc(p.theme)+'】':'')+' '+esc(p.body)+'…'
-      +'<div class="state">表示 '+n(p.metrics.views)+'・いいね '+n(p.metrics.likes)+'・反応の合計 '+n(p.engagement)+(p.url?'　<a class="lk" href="'+esc(p.url)+'" target="_blank" rel="noopener">投稿を開く</a>':'')+'</div></div>'; }).join('')+'</div>';
+      +'<div class="state">表示 '+n(p.metrics.views)+'・いいね '+n(p.metrics.likes)+'・反応の合計 '+n(p.engagement)+(p.metrics.watchMs!=null?'・平均で見られた時間 '+(p.metrics.watchMs/1000).toFixed(1)+'秒':'')+(p.url?'　<a class="lk" href="'+esc(p.url)+'" target="_blank" rel="noopener">投稿を開く</a>':'')+'</div></div>'; }).join('')+'</div>';
   if(r.notMeasured) h+='<div class="state" style="margin-top:8px">反応がまだ取れていない投稿が'+r.notMeasured+'件あります（手で投稿したもの・投稿してすぐのものなど）。</div>';
   return h+'</div>';
 }
