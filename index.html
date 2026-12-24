@@ -756,7 +756,7 @@
     <div id="cpConn"></div>
     <div id="cpForm"></div>
     <div class="card" id="cpList"><div class="row"><span class="what"><span>読み込んでいます…</span></span></div></div>
-    <div class="note">会社のInstagram・Threads・Xの投稿を作って、予定の時間に自動で投稿します。AIが作った下書きは「提案」として入り、オーナー・管理者が承認すると「予定」になります（文を直してから承認もできます）。Instagramは写真が1枚以上必要です。Xは費用がかかるため今はつないでいません。「文をコピー」してXのアプリから投稿してください。</div>
+    <div class="note">会社のInstagram・Threads・Xの投稿を作って、予定の時間に自動で投稿します。AIが作った下書きは「提案」として入り、オーナー・管理者が承認すると「予定」になります（文を直してから承認もできます）。Instagramは写真か動画（リール）が必要です。Xは費用がかかるため今はつないでいません。「文をコピー」してXのアプリから投稿してください。</div>
   </section>
 
   <section id="s14">
@@ -4536,12 +4536,12 @@ function drawInbox(){
     var cbox=document.getElementById('ibCp');
     if(!cps.length){ cbox.innerHTML='<div class="card"><div class="row"><span class="what"><span>SNS投稿の提案はありません。</span></span></div></div>'; }
     else cbox.innerHTML=cps.map(function(p){
-      var img=(p.images&&p.images[0]&&p.imageUrls&&p.imageUrls[p.images[0]])||(p.thumbs&&p.thumbs[0])||'';
+      var img=(p.imageUrls&&p.imageUrls[0]&&p.imageUrls[0].url)||(p.thumbs&&p.thumbs[0])||'', reel=cpReel(p);
       var when=(p.postAt&&Date.parse(p.postAt)>Date.now()+600000)?jstLocal(p.postAt):tomorrowNoon();
       var ig=p.sns==='Instagram', noImg=ig&&!(p.images&&p.images.length);
       return '<div class="card ibcp" data-ib="'+esc(p.id)+'">'
         +'<div class="ibh"><span class="badge">'+esc(p.sns)+'</span>'+(p.theme?'<span class="badge">'+esc(p.theme)+'</span>':'')+(p.ai?'<span class="badge">AIの提案</span>':'')+'</div>'
-        +'<div class="ibb">'+(img?'<img src="'+esc(img)+'" alt="">':'')+'<div class="ibt" data-ibtx>'+esc(p.body||'')+'</div></div>'
+        +'<div class="ibb">'+(reel?cpReelVideo(reel):img?'<img src="'+esc(img)+'" alt="">':'')+'<div class="ibt" data-ibtx>'+esc(p.body||'')+'</div></div>'
         +(noImg?'<div class="state" style="color:var(--bad)">📷 写真がまだありません。「投稿」の画面で「✨ 画像をおまかせで作る」を押してから承認してください</div>':'')
         +'<div class="ibf"><label>投稿する日時'+dtHtml('data-ibat', when)+'</label>'
         +'<label class="ck"><input type="checkbox" data-ibauto'+(((cp.snsConnected||[]).indexOf(p.sns)>=0)?' checked':'')+'> 予定の時間に自動で投稿する</label></div>'
@@ -5660,8 +5660,74 @@ function cpMetrics(p){
     .map(function(k){ return k[1]+' <b>'+Number(m[k[0]]).toLocaleString('ja-JP')+'</b>'; });
   return '<span style="display:block;margin-top:4px;font-size:13px">'+parts.join('　')+(p.metricsAt?' <span class="state">（'+esc(crmWhen(p.metricsAt))+' 時点）</span>':'')+'</span>';
 }
+/* リール（縦の動画）：投稿に「表紙の画像」と「動画（.mp4）」が付いているとき */
+function cpReel(p){
+  var l=p.imageUrls||[], v=l.filter(function(x){ return /\.mp4$/i.test(x.path); })[0];
+  return v?{video:v, cover:l.filter(function(x){ return x!==v; })[0]||null}:null;
+}
+function cpReelVideo(r){
+  return r.video.url?'<video src="'+esc(r.video.url)+'"'+(r.cover&&r.cover.url?' poster="'+esc(r.cover.url)+'"':'')+' controls playsinline preload="none" style="width:150px;aspect-ratio:9/16;object-fit:cover;border-radius:10px;background:#000;flex:none"></video>':'<span class="state">（動画を読み込めませんでした）</span>';
+}
+/* 動画を選んだあと：中身を確かめて、表紙にする場面を選んでから付ける */
+function cpReelPick(pid, file){
+  var bx=document.getElementById('cppick-'+pid), p=CP.items.filter(function(x){ return x.id===pid; })[0]; if(!bx||!p) return;
+  var ng=function(m){ bx.innerHTML='<div class="state" style="color:var(--bad);margin-top:6px">'+esc(m)+'</div>'; };
+  if(file.type!=='video/mp4') return ng('入れられる動画は MP4 だけです。iPhoneで撮った動画（MOV）は、MP4に変えてから入れてください。');
+  if(file.size>50*1024*1024) return ng('動画は50MBまでです（この動画は'+Math.ceil(file.size/1048576)+'MB）。');
+  var u=URL.createObjectURL(file), n=(p.imageUrls||[]).length;
+  bx.innerHTML='<div class="card" style="padding:12px;margin-top:8px;display:flex;gap:14px;flex-wrap:wrap"><video data-rv playsinline controls preload="auto" style="width:180px;aspect-ratio:9/16;object-fit:contain;background:#000;border-radius:10px"></video>'
+    +'<div style="flex:1;min-width:220px"><b>🎬 リール（動画）を付ける</b><div class="state" data-ri>動画を確かめています…</div>'
+    +'<label style="display:block;margin:10px 0">表紙にする場面（つまみを動かして選ぶ）<input type="range" data-rs min="0" max="1" step="0.1" value="0" style="width:100%"></label>'
+    +(n?'<div class="note" style="margin:0 0 8px">今付いている写真'+n+'枚は外れて、動画に入れ替わります。</div>':'')
+    +'<div class="bar"><button class="btn sm main" data-rgo disabled>この動画を付ける</button><button class="btn sm" data-rx>やめる</button></div><div class="state" data-rst></div></div></div>';
+  var q=function(a){ return bx.querySelector('['+a+']'); }, v=q('data-rv'), sl=q('data-rs'), go=q('data-rgo'), st=q('data-rst');
+  var bye=function(){ URL.revokeObjectURL(u); };
+  v.onerror=function(){ bye(); ng('この動画は開けませんでした。別のMP4で試してください。'); };
+  v.onloadedmetadata=function(){
+    var d=v.duration, w=v.videoWidth, h=v.videoHeight;
+    if(!(d>=3) || d>900){ bye(); return ng('リールにできる長さは3秒〜15分です（この動画は'+Math.round(d||0)+'秒）。'); }
+    if(!w||w>1920){ bye(); return ng('動画の横幅は1920までです。'); }
+    q('data-ri').textContent=Math.round(d)+'秒・'+(file.size/1048576).toFixed(1)+'MB'+(h/w<1.7?'　⚠ 縦長（9:16）ではないので、上下が空くか、端が切れることがあります':'');
+    sl.max=Math.max(0,d-0.1).toFixed(1); sl.value=Math.min(2.5,d/3).toFixed(1); v.currentTime=Number(sl.value); go.disabled=false;
+  };
+  sl.oninput=function(){ v.pause(); v.currentTime=Number(sl.value); };
+  v.src=u;
+  q('data-rx').onclick=function(){ bye(); bx.innerHTML=''; };
+  go.onclick=function(){
+    go.disabled=true; sl.disabled=true; v.pause(); st.style.color=''; st.textContent='表紙を作っています…';
+    cpReelCover(v, Number(sl.value)).then(function(c){
+      return api('/api/cpost-reel-upload',{postId:pid, mime:file.type, size:file.size, coverSize:c.size}).then(function(r){
+        return cpPut(r.cover.url, c, 'image/jpeg').then(function(){ return cpPut(r.video.url, file, 'video/mp4', function(k){ st.textContent='動画を入れています… '+Math.round(k*100)+'%（終わるまでこの画面を閉じないでください）'; }); })
+          .then(function(){ return api('/api/cpost-reel-set',{postId:pid, video:r.video.path, cover:r.cover.path}); });
+      });
+    }).then(function(){ bye(); CP.flash='リール（動画）を付けました'; cpLoad(); })
+      .catch(function(er){ st.style.color='var(--bad)'; st.textContent=er.message; go.disabled=false; sl.disabled=false; });
+  };
+}
+/* 選んだ場面を表紙の画像（JPEG）にする */
+function cpReelCover(v, t){
+  return new Promise(function(ok, ng){
+    var to=setTimeout(function(){ ng(new Error('表紙を作れませんでした。もう一度試してください')); }, 10000);
+    var shot=function(){ clearTimeout(to); v.removeEventListener('seeked', shot);
+      var c=document.createElement('canvas'); c.width=v.videoWidth; c.height=v.videoHeight; c.getContext('2d').drawImage(v,0,0);
+      c.toBlob(function(b){ b?ok(b):ng(new Error('表紙を作れませんでした')); }, 'image/jpeg', 0.9); };
+    if(Math.abs(v.currentTime-t)<0.05 && !v.seeking && v.readyState>=2) shot(); else { v.addEventListener('seeked', shot); v.currentTime=t; }
+  });
+}
+function cpPut(url, body, type, prog){
+  return new Promise(function(ok, ng){
+    var x=new XMLHttpRequest(); x.open('PUT', url); x.setRequestHeader('content-type', type);
+    if(prog) x.upload.onprogress=function(e){ if(e.lengthComputable) prog(e.loaded/e.total); };
+    x.onload=function(){ x.status<300?ok():ng(new Error('アップロードに失敗しました（'+x.status+'）')); };
+    x.onerror=function(){ ng(new Error('アップロードの途中で通信が切れました。もう一度試してください')); };
+    x.send(body);
+  });
+}
 function cpImgs(p, w){
-  var list=p.imageUrls||[], max=10;
+  var list=p.imageUrls||[], max=10, reel=cpReel(p);
+  if(reel) return '<div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:6px;align-items:flex-end">'+cpReelVideo(reel)
+    +'<span><span class="badge">🎬 リール（動画）</span>'+(p.publishStatus==='投稿中'?'<span class="state" style="display:block;margin-top:4px">Instagramで動画を準備しています（数分かかります）</span>':'')
+    +(w?'<br><button class="btn sm" data-cpimgdel="'+esc(p.id)+'" data-path="'+esc(reel.video.path)+'" data-reel="1" style="margin-top:6px">動画を外す</button>':'')+'</span></div><div id="cppick-'+esc(p.id)+'"></div>';
   var h='<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px;align-items:center">';
   list.forEach(function(x){
     h+='<span style="position:relative;display:inline-block">'+(x.url?'<a href="'+esc(x.url)+'" target="_blank" rel="noopener"><img src="'+esc(x.url)+'" alt="投稿の写真" style="width:84px;height:84px;object-fit:cover;border-radius:8px;border:1px solid var(--line)"></a>':'<span class="state">（写真）</span>')
@@ -5671,7 +5737,8 @@ function cpImgs(p, w){
     +'<button class="btn sm" data-cppick="'+esc(p.id)+'">🏠 物件の写真から選ぶ</button>'
     +'';
   if(w && p.sns==='Instagram') h+='<button class="btn sm'+(list.length?'':' main')+'" data-cpautoimg="'+esc(p.id)+'">'+(list.length?'✨ 4枚組に作り直す':'✨ 4枚組の画像を作る')+'</button>';
-  if(w && list.length<max && p.sns!=='X') h+='<span class="state" data-cpimgst="'+esc(p.id)+'">'+(p.sns==='Instagram'&&!list.length?'Instagramは写真が1枚以上必要です（10枚まで）':'10枚まで')+'</span>';
+  if(w && p.sns==='Instagram') h+='<label class="btn sm" style="cursor:pointer">🎬 動画（リール）を付ける<input type="file" class="cpReelIn" data-post="'+esc(p.id)+'" accept="video/mp4" style="display:none"></label>';
+  if(w && list.length<max && p.sns!=='X') h+='<span class="state" data-cpimgst="'+esc(p.id)+'">'+(p.sns==='Instagram'&&!list.length?'Instagramは写真（10枚まで）か動画が必要です':'10枚まで')+'</span>';
   h+='</div><div id="cppick-'+esc(p.id)+'"></div>';
   return h;
 }
@@ -5757,7 +5824,7 @@ function cpForm(id, target, preset){
       +'<label>メモ<input data-cp="note" value="'+esc(p&&p.note||'')+'"></label>'
       +cpAutoField(sns, !!(p&&p.autoPublish&&p.publishStatus==='待機'))
       +'</div><div class="bar"><button class="btn main sm" data-cpsave="1">保存する</button><button class="btn sm" data-cpcancel="1">やめる</button><span class="state" data-cpst></span></div>'
-      +(id?'':'<div class="state">写真は、保存したあとに一覧の「写真を付ける」「物件の写真から選ぶ」から付けられます。</div>')+'</div>';
+      +(id?'':'<div class="state">写真や動画（リール）は、保存したあとに一覧の「写真を付ける」「動画（リール）を付ける」から付けられます。自動で投稿するときは、先に「下書き」で保存 → 写真や動画を付ける → 「直す」で「予定」と日時を入れてください。</div>')+'</div>';
     var ta=box.querySelector('[data-cp="body"]'), cnt=box.querySelector('[data-cpcount]'), sel=box.querySelector('[data-cp="sns"]');
     var count=function(){ var n=Array.from(ta.value).length, lim={Instagram:2200,Threads:500,X:140}[sel.value]; cnt.textContent=n+'／'+lim+'文字'+(sel.value==='X'?'（Xは日本語1文字を2と数えて280まで）':''); cnt.style.color=n>lim?'var(--bad)':''; };
     ta.oninput=count; sel.onchange=count; count();
@@ -5837,6 +5904,7 @@ function cpUpload(pid, files){
 document.getElementById('s13').addEventListener('change', function(e){
   var t=e.target;
   if(t.classList && t.classList.contains('cpImgIn') && t.files && t.files.length){ cpUpload(t.getAttribute('data-post'), t.files); t.value=''; return; }
+  if(t.classList && t.classList.contains('cpReelIn') && t.files && t.files.length){ cpReelPick(t.getAttribute('data-post'), t.files[0]); t.value=''; return; }
   var a=t.getAttribute&&t.getAttribute('data-cppprop'); if(a && t.value){ var bx=document.getElementById('cppick-'+a); bx.innerHTML=''; var p=CP.items.filter(function(x){ return x.id===a; })[0]; if(p){ var keep=p.propertyId; p.propertyId=t.value; cpPick(a); p.propertyId=keep; } }
 });
 document.getElementById('s13').addEventListener('click', cpClick);
@@ -5853,7 +5921,9 @@ function cpClick(e){
     t.disabled=true; api('/api/cpost-img-pick',{postId:a, propertyId:t.getAttribute('data-prop'), fileIds:ids}).then(function(){ cpLoad(); }).catch(function(er){ st.textContent=er.message; t.disabled=false; });
     return;
   }
-  if((a=t.getAttribute('data-cpimgdel'))){ t.disabled=true; api('/api/ppost-img-delete',{postId:a, path:t.getAttribute('data-path')}).then(cpLoad).catch(function(er){ t.disabled=false; alertNote(er.message); }); return; }
+  if((a=t.getAttribute('data-cpimgdel'))){
+    if(t.getAttribute('data-reel') && t.getAttribute('data-sure')!=='1'){ t.setAttribute('data-sure','1'); t.textContent='本当に外す（もう一度押す）'; return; }
+    t.disabled=true; api('/api/ppost-img-delete',{postId:a, path:t.getAttribute('data-path')}).then(cpLoad).catch(function(er){ t.disabled=false; alertNote(er.message); }); return; }
   if((a=t.getAttribute('data-cpcopy'))){
     var p=CP.items.filter(function(x){ return x.id===a; })[0];
     if(p&&navigator.clipboard) navigator.clipboard.writeText(p.body||'').then(function(){ t.textContent='コピーしました'; setTimeout(function(){ if(t.isConnected) t.textContent='文をコピー'; }, 2000); });
