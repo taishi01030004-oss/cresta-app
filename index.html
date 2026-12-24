@@ -5669,7 +5669,8 @@ function cpImgs(p, w){
   });
   if(w && list.length<max && p.sns!=='X') h+='<label class="btn sm" style="cursor:pointer">📷 写真を付ける<input type="file" class="cpImgIn" data-post="'+esc(p.id)+'" accept="image/*" multiple style="display:none"></label>'
     +'<button class="btn sm" data-cppick="'+esc(p.id)+'">🏠 物件の写真から選ぶ</button>'
-    +(!list.length&&p.sns==='Instagram'?'<button class="btn sm main" data-cpautoimg="'+esc(p.id)+'">✨ 画像をおまかせで作る</button>':'');
+    +'';
+  if(w && p.sns==='Instagram') h+='<button class="btn sm'+(list.length?'':' main')+'" data-cpautoimg="'+esc(p.id)+'">'+(list.length?'✨ 4枚組に作り直す':'✨ 4枚組の画像を作る')+'</button>';
   if(w && list.length<max && p.sns!=='X') h+='<span class="state" data-cpimgst="'+esc(p.id)+'">'+(p.sns==='Instagram'&&!list.length?'Instagramは写真が1枚以上必要です（10枚まで）':'10枚まで')+'</span>';
   h+='</div><div id="cppick-'+esc(p.id)+'"></div>';
   return h;
@@ -5686,7 +5687,7 @@ function cpLoad(){
     if(r.canWrite && !CP.imgBusy){ CP.imgTried=CP.imgTried||{};
       var need=r.items.filter(function(p){ return p.sns==='Instagram'&&p.status==='提案'&&!(p.images&&p.images.length)&&String(p.note||'').indexOf('週のおまかせ')===0&&!CP.imgTried[p.id]; });
       if(need.length){ CP.imgBusy=true; need.forEach(function(p){ CP.imgTried[p.id]=1; });
-        setTimeout(function(){ cpAutoImgs(true).then(function(n){ CP.imgBusy=false; if(n){ CP.flash='来週の下書きに画像を'+n+'枚作って付けました'; cpLoad(); } }).catch(function(){ CP.imgBusy=false; }); }, 300); } }
+        setTimeout(function(){ cpAutoImgs(true).then(function(n){ CP.imgBusy=false; if(n){ CP.flash='来週の下書き'+n+'本に、4枚組の画像を付けました'; cpLoad(); } }).catch(function(){ CP.imgBusy=false; }); }, 300); } }
     document.getElementById('cpNew').style.display=r.canWrite?'':'none'; document.getElementById('cpAi').style.display=r.canWrite?'':'none'; document.getElementById('cpWeek').style.display=r.canWrite?'':'none';
     cpConnNote();
     var props=r.items.filter(function(p){ return p.status==='提案'; }).length, nb=document.getElementById('navCp');
@@ -5844,7 +5845,7 @@ function cpClick(e){
   var t=e.target, a;
   if(!t.getAttribute) return;
   if((a=t.getAttribute('data-cpedit'))){ cpForm(a); return; }
-  if((a=t.getAttribute('data-cpautoimg'))){ var pa=CP.items.filter(function(x){ return x.id===a; })[0]; if(pa){ t.disabled=true; t.textContent='作っています…'; cpMakeImg(pa).then(function(f){ cpUpload(a,[f]); }).catch(function(er){ t.textContent=er.message; }); } return; }
+  if((a=t.getAttribute('data-cpautoimg'))){ var pa=CP.items.filter(function(x){ return x.id===a; })[0]; if(pa){ cpSlidePreview(a, t); } return; }
   if((a=t.getAttribute('data-cppick'))){ cpPick(a); return; }
   if((a=t.getAttribute('data-cppgo'))){
     var ids=Array.prototype.map.call(document.querySelectorAll('#cppick-'+a+' [data-cppf]:checked'), function(c){ return c.getAttribute('data-cppf'); });
@@ -5903,37 +5904,186 @@ document.getElementById('cpAi').onclick=cpAiForm;
 /* ---------- SNS運用：今週の3本をおまかせ（AIが「提案」を作る → Instagram用の画像をこの画面で作って付ける。承認するまで投稿しない） ---------- */
 function jstLocal(iso){ var j=jst(iso); return j.getFullYear()+'-'+z(j.getMonth()+1)+'-'+z(j.getDate())+'T'+z(j.getHours())+':'+z(j.getMinutes()); }
 var CP_LABEL={'不動産の豆知識':'空き家・不動産のこと','その他':'AI × しごと','会社・スタッフ':'CRESTA JAPANについて','お知らせ':'お知らせ','地域の情報':'地域のこと'};
-function cpMakeImg(p){
-  return new Promise(function(ok, ng){
-    try{
-      var W=1080, H=1350, c=document.createElement('canvas'); c.width=W; c.height=H; var g=c.getContext('2d');
-      var gr=g.createLinearGradient(0,0,0,H); gr.addColorStop(0,'#0e3026'); gr.addColorStop(1,'#1a4436'); g.fillStyle=gr; g.fillRect(0,0,W,H);
-      g.strokeStyle='#c9a85c'; g.lineWidth=3; g.strokeRect(60,60,W-120,H-120); g.strokeStyle='rgba(201,168,92,.45)'; g.lineWidth=1; g.strokeRect(76,76,W-152,H-152);
-      var clean=function(t){ return String(t||'').replace(/[#＃][^\s　#＃]+/g,'').replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}]/gu,'').trim(); };
-      var paras=clean(p.body).split(/\n+/).map(function(x){ return x.trim(); }).filter(Boolean);
-      var head=paras[0]||'', sub=paras[1]||'';
-      var label=CP_LABEL[p.theme]||'CRESTA JAPAN';
-      g.font='700 34px '+AD_FONT; var lw=g.measureText(label).width+56;
-      g.fillStyle='rgba(201,168,92,.16)'; g.strokeStyle='#c9a85c'; g.lineWidth=2;
-      if(g.roundRect){ g.beginPath(); g.roundRect((W-lw)/2,200,lw,64,32); g.fill(); g.stroke(); } else { g.fillRect((W-lw)/2,200,lw,64); }
-      g.fillStyle='#e4cd8f'; g.textAlign='center'; g.textBaseline='middle'; g.fillText(label, W/2, 233);
-      var y=adText(g, head, W/2, 360, W-240, 84, 5, '#f4ecd8', 'center', 800);
-      g.fillStyle='#c9a85c'; g.fillRect(W/2-90, y+40, 180, 3);
-      if(sub) adText(g, sub, W/2, y+90, W-260, 40, 4, 'rgba(240,232,212,.86)', 'center', 500);
-      g.textAlign='center'; g.textBaseline='alphabetic'; g.fillStyle='#c9a85c'; g.font='800 54px '+AD_FONT; g.fillText('CRESTA JAPAN', W/2, H-190);
-      g.fillStyle='rgba(240,232,212,.8)'; g.font='500 30px '+AD_FONT; g.fillText('名古屋から、愛知・岐阜の空き家・不動産 × AI', W/2, H-135);
-      c.toBlob(function(b){ if(!b) return ng(new Error('画像を作れませんでした')); ok(new File([b], 'cresta-'+String(p.id).slice(0,8)+'.jpg', {type:'image/jpeg'})); }, 'image/jpeg', 0.92);
-    }catch(e){ ng(e); }
+/* ---------- Instagramの4枚組（表紙 → ポイント1 → ポイント2・3 → まとめ） ----------
+   言葉はサーバー（/api/cpost-slides）が投稿文から作り、絵はここで描く。文字も絵もプログラムで描くので、誤字や文字化けが出ない */
+/* イラスト：100×100 の線画。f=塗りの色（bg=地／soft=うすい色／acc=差し色）、n=1 は線なし。名前は src/core/postSlides.ts の SLIDE_ICONS と同じにする */
+var CS_ICONS={
+  house:[{d:'M66 22V14H75V32',f:'bg'},{d:'M22 46V86H78V46L50 23Z',f:'bg'},{d:'M10 51L50 17L90 51L84 58L50 29L16 58Z',f:'soft'},{d:'M32 86V62H47V86Z',f:'acc'},{d:'M56 58H71V72H56Z',f:'soft'},{d:'M63.5 58V72M56 65H71M4 86H96'}],
+  search:[{d:'M14 44V76H66V44L40 23Z',f:'bg'},{d:'M5 49L40 18L75 49L70 55L40 29L10 55Z',f:'soft'},{d:'M24 76V56H36V76Z',f:'acc'},{d:'M66 46A17 17 0 1 1 65.9 46Z',f:'bg'},{d:'M78 75L92 90',w:2.2}],
+  doc:[{d:'M22 8H60L78 26V92H22Z',f:'bg'},{d:'M60 8V26H78Z',f:'soft'},{d:'M33 40H66M33 52H66M33 64H54'},{d:'M68 66A13 13 0 1 1 67.9 66Z',f:'acc'},{d:'M61 79L66 84L75 74',c:'bg',w:1.4}],
+  calendar:[{d:'M12 20H88V88H12Z',f:'bg'},{d:'M12 20H88V38H12Z',f:'acc'},{d:'M30 11V27M50 11V27M70 11V27'},{d:'M24 48H36V58H24ZM44 48H56V58H44ZM24 68H36V78H24ZM64 48H76V58H64Z',f:'soft'},{d:'M46 73L53 80L70 64',w:1.6}],
+  people:[{d:'M28 30A11 11 0 1 1 27.9 30Z',f:'bg'},{d:'M72 30A11 11 0 1 1 71.9 30Z',f:'bg'},{d:'M8 88V74A20 18 0 0 1 48 74V88Z',f:'soft'},{d:'M52 88V74A20 18 0 0 1 92 74V88Z',f:'acc'},{d:'M50 48A8 8 0 1 1 49.9 48Z',f:'bg'},{d:'M34 92V82A16 14 0 0 1 66 82V92Z',f:'bg'}],
+  chat:[{d:'M8 14H70V56H36L22 70V56H8Z',f:'bg'},{d:'M22 30H56M22 41H46'},{d:'M40 64H78V44H92V80H82V92L70 80H40Z',f:'acc'}],
+  mail:[{d:'M8 24H86V78H8Z',f:'bg'},{d:'M8 24L47 56L86 24Z',f:'soft'},{d:'M8 78L36 48M86 78L58 48'},{d:'M84 8A14 14 0 1 1 83.9 8Z',f:'acc'},{d:'M77 22L82 27L91 17',c:'bg',w:1.4}],
+  phone:[{d:'M28 6H72Q78 6 78 12V88Q78 94 72 94H28Q22 94 22 88V12Q22 6 28 6Z',f:'bg'},{d:'M22 18H78M22 80H78M46 87H54'},{d:'M30 26H70V42H30Z',f:'acc'},{d:'M30 50H70V58H30ZM30 65H56V73H30Z',f:'soft'}],
+  laptop:[{d:'M18 18H82V68H18Z',f:'bg'},{d:'M6 68H94L88 82H12Z',f:'soft'},{d:'M28 28H50V44H28Z',f:'acc'},{d:'M58 30H73M58 38H73M28 54H73'}],
+  robot:[{d:'M50 22V13'},{d:'M50 5A4 4 0 1 1 49.9 5Z',f:'acc'},{d:'M18 22H82V62H18Z',f:'bg'},{d:'M10 34V50M90 34V50'},{d:'M36 34A6 6 0 1 1 35.9 34ZM64 34A6 6 0 1 1 63.9 34Z',f:'acc'},{d:'M38 53H62'},{d:'M28 62H72V92H28Z',f:'soft'},{d:'M40 77L47 84L61 70',w:1.4}],
+  tools:[{d:'M22 8L22 26L34 34L46 26V8A20 20 0 0 1 44 46V88Q34 98 24 88V46A20 20 0 0 1 22 8Z',f:'soft'},{d:'M66 6H76V48H66Z',f:'bg'},{d:'M61 48H81V86Q71 97 61 86Z',f:'acc'},{d:'M71 56V82'}],
+  coin:[{d:'M12 66V80A26 9 0 0 0 64 80V66Z',f:'soft'},{d:'M12 52V66A26 9 0 0 0 64 66V52Z',f:'bg'},{d:'M38 43A26 9 0 1 1 37.9 43Z',f:'bg'},{d:'M70 8A20 20 0 1 1 69.9 8Z',f:'acc'},{d:'M62 17L70 28L78 17M70 28V40M62 29H78M62 34H78',c:'bg'}],
+  key:[{d:'M30 26A22 22 0 1 1 29.9 26Z',f:'acc'},{d:'M30 40A8 8 0 1 1 29.9 40Z',f:'bg'},{d:'M52 43H94V66H84V56H76V62H67V54H50Z',f:'soft'}],
+  sign:[{d:'M46 8H54V94H46Z',f:'soft'},{d:'M14 20H80L94 33L80 46H14Z',f:'acc'},{d:'M86 54H22L8 66L22 78H86Z',f:'bg'},{d:'M28 33H70M34 66H74M30 94H70'}],
+  shield:[{d:'M50 6L88 20V48Q88 78 50 94Q12 78 12 48V20Z',f:'soft'},{d:'M50 18L77 28V49Q77 70 50 82Q23 70 23 49V28Z',f:'bg'},{d:'M36 50L47 61L66 40',w:1.8,c:'acc'}],
+  chart:[{d:'M10 10V88H92'},{d:'M22 62H36V88H22Z',f:'soft'},{d:'M46 46H60V88H46Z',f:'acc'},{d:'M70 28H84V88H70Z',f:'soft'},{d:'M20 44L42 28L56 32L82 12M70 11H83V24'}],
+  clock:[{d:'M50 10A40 40 0 1 1 49.9 10Z',f:'bg'},{d:'M50 50V10A40 40 0 0 1 84.6 70Z',f:'soft'},{d:'M50 24V50L68 50',w:1.4},{d:'M50 46A4 4 0 1 1 49.9 46Z',f:'acc'}],
+  list:[{d:'M16 16H84V94H16Z',f:'bg'},{d:'M36 8H64V24H36Z',f:'acc'},{d:'M26 38L31 43L40 33M26 57L31 62L40 52M26 76L31 81L40 71'},{d:'M48 39H74M48 58H74M48 77H66'}],
+  idea:[{d:'M50 16A27 27 0 0 1 64 66V76H36V66A27 27 0 0 1 50 16Z',f:'acc'},{d:'M38 76H62V84H38ZM43 84H57V91H43Z',f:'bg'},{d:'M50 76V52L42 44M50 52L58 44M50 9V3M20 22L15 17M80 22L85 17M12 48H5M88 48H95'}],
+  leaf:[{d:'M50 94V46'},{d:'M50 60Q14 60 14 20Q50 20 50 60Z',f:'acc'},{d:'M50 74Q86 74 86 38Q50 38 50 74Z',f:'soft'},{d:'M50 60L28 34M50 74L70 54M28 94H72'}],
+  map:[{d:'M8 34L34 24L64 36L92 26V82L64 92L34 80L8 90Z',f:'bg'},{d:'M34 24V80M64 36V92'},{d:'M50 60Q32 38 32 26A18 18 0 0 1 68 26Q68 38 50 60Z',f:'acc'},{d:'M50 19A7 7 0 1 1 49.9 19Z',f:'bg'}],
+  warn:[{d:'M50 10L94 88H6Z',f:'acc'},{d:'M50 36V62M50 72V75',w:2}]
+};
+/* CS_ICONS ここまで */
+var CS_STYLE={
+  estate:{bg:'#ffffff',ink:'#14305c',acc:'#3fa39c',soft:'#d9e7f8',card:'#edf4fc',sub:'#2f4a75',num:'#ffffff',cta:'#2b8c86',ctaInk:'#ffffff',lw:2.3},
+  ai:{bg:'#ffd51f',ink:'#141414',acc:'#f2432f',soft:'#ffe98a',card:'#ffffff',sub:'#141414',num:'#ffffff',cta:'#141414',ctaInk:'#ffd51f',lw:3.2},
+  brand:{bg:'#f8f4ea',ink:'#143c2e',acc:'#c9a24b',soft:'#dbe7dc',card:'#ffffff',sub:'#355a4a',num:'#ffffff',cta:'#143c2e',ctaInk:'#f0dca4',lw:2.4}
+};
+function csStyleOf(theme){ return theme==='その他'?'ai':(theme==='会社・スタッフ'||theme==='お知らせ')?'brand':'estate'; }
+function csIcon(g, name, cx, cy, size, st){
+  var k=size/100, lw=Math.max(st.lw, 3.4/k); g.save(); g.translate(cx-size/2, cy-size/2); g.scale(k,k); g.lineJoin='round'; g.lineCap='round';
+  (CS_ICONS[name]||CS_ICONS.idea).forEach(function(o){ var p=new Path2D(o.d);
+    if(o.f){ g.fillStyle=o.f==='bg'?'#ffffff':st[o.f]; g.fill(p); }
+    g.strokeStyle=o.c?(o.c==='bg'?'#ffffff':st[o.c]):st.ink; g.lineWidth=lw*(o.w||1); g.stroke(p); });
+  g.restore();
+}
+/* 言葉の切れ目で折り返す（「スムー／ズ」のように途中で切らない） */
+function csWords(t){
+  t=String(t||''); var a;
+  try{ a=Array.from(new Intl.Segmenter('ja',{granularity:'word'}).segment(t), function(x){ return x.segment; }); }catch(e){ a=Array.from(t); }
+  var out=[];
+  a.forEach(function(w){ var p=out[out.length-1];
+    if(p!=null && (/^[、。，．・？！?!）」』】〕ー～…：]/.test(w) || /[（「『【〔]$/.test(p) || (/^[ぁ-ん]{1,3}$/.test(w) && !/[、。？！]$/.test(p) && (p+w).length<=9) || (/^[一-龠]$/.test(w) && /[一-龠]$/.test(p)))) out[out.length-1]=p+w; else out.push(w); });
+  return out;
+}
+function csWrap(g, text, maxW, size, maxLines, weight){
+  var words=csWords(text), r;
+  for(var sz=size; sz>=size*0.6; sz-=2){
+    g.font=weight+' '+sz+'px '+AD_FONT; var lines=[], cur='';
+    words.forEach(function(w){ if(cur && g.measureText(cur+w).width>maxW){ lines.push(cur); cur=w; } else cur+=w; }); if(cur) lines.push(cur);
+    var fits=lines.every(function(l){ return g.measureText(l).width<=maxW; });
+    r={lines:lines, size:sz};
+    // 最後の行が3文字以下だけ残るときは、少し小さくして収める
+    if(fits && lines.length<=maxLines && !(lines.length>1 && Array.from(lines[lines.length-1]).length<=3 && sz>size*0.8)) return r;
+  }
+  return adWrap(g, text, maxW, size*0.7, maxLines, weight); // 切れ目の無い長い言葉のとき
+}
+function csPara(g, text, x, y, maxW, size, maxLines, color, align, weight, lead){
+  var r=csWrap(g, text, maxW, size, maxLines, weight||700); g.font=(weight||700)+' '+r.size+'px '+AD_FONT; g.fillStyle=color; g.textAlign=align||'left'; g.textBaseline='top';
+  r.lines.forEach(function(l,i){ g.fillText(l, x, y+i*r.size*(lead||1.5)); }); return r.lines.length*r.size*(lead||1.5);
+}
+/* 見出し：行の分け方は決まっているので、いちばん長い行に合わせて大きさをそろえる */
+function csTitle(g, lines, x, y, maxW, size, color, align){
+  var sz=size; g.font='900 '+sz+'px '+AD_FONT; var w=Math.max.apply(null, lines.map(function(l){ return g.measureText(l).width; }));
+  if(w>maxW){ sz=Math.floor(sz*maxW/w); g.font='900 '+sz+'px '+AD_FONT; }
+  g.fillStyle=color; g.textAlign=align||'left'; g.textBaseline='top'; lines.forEach(function(l,i){ g.fillText(l, x, y+i*sz*1.28); });
+  return lines.length*sz*1.28;
+}
+function csCheck(g, x, y, r, st){
+  g.beginPath(); g.arc(x,y,r,0,Math.PI*2); g.fillStyle=st.acc; g.fill();
+  g.beginPath(); g.moveTo(x-r*.42,y+r*.02); g.lineTo(x-r*.1,y+r*.36); g.lineTo(x+r*.46,y-r*.32); g.strokeStyle='#fff'; g.lineWidth=r*.22; g.lineCap='round'; g.lineJoin='round'; g.stroke();
+}
+function csNum(g, n, x, y, r, st){
+  g.beginPath(); g.arc(x,y,r,0,Math.PI*2); g.fillStyle=st.acc; g.fill(); g.fillStyle=st.num; g.font='900 '+(r*1.15)+'px '+AD_FONT; g.textAlign='center'; g.textBaseline='middle'; g.fillText(String(n), x, y+r*.06);
+}
+function csPoly(g, pts, color){ g.beginPath(); pts.forEach(function(p,i){ g[i?'lineTo':'moveTo'](p[0],p[1]); }); g.closePath(); g.fillStyle=color; g.fill(); }
+function csCard(g, x, y, w, h, st, name){
+  if(name==='ai'){ g.fillStyle='#141414'; adRound(g,x+10,y+12,w,h,26); g.fill(); }
+  g.fillStyle=st.card; adRound(g,x,y,w,h,26); g.fill();
+  if(name==='ai'){ g.strokeStyle='#141414'; g.lineWidth=5; g.stroke(); } else if(name==='brand'){ g.strokeStyle='rgba(201,162,75,.7)'; g.lineWidth=2.5; g.stroke(); }
+}
+/* 地の模様（デザインごと） */
+function csBack(g, W, H, st, name, i){
+  g.fillStyle=st.bg; g.fillRect(0,0,W,H);
+  if(name==='estate'){
+    csPoly(g,[[W*.70,0],[W,0],[W,H*(i%2?.17:.24)]],'#e3edfa'); csPoly(g,[[0,H*(i%2?.74:.62)],[0,H],[W*(i%2?.62:.5),H]],'#e3edfa');
+    g.strokeStyle=st.ink; g.lineWidth=2.5; g.strokeRect(44,44,W-88,H-88);
+  } else if(name==='ai'){
+    g.fillStyle='rgba(20,20,20,.10)'; for(var y=0;y<9;y++) for(var x=0;x<9;x++){ g.beginPath(); g.arc(W-30-x*30, 330+y*30, 4.5, 0, Math.PI*2); g.fill(); }
+    csPoly(g,[[W-300,0],[W,0],[W,i%2?150:210]],'#141414');
+    csPoly(g,[[0,H],[0,H-(i%2?165:195)],[W*.72,H]],'#141414');
+    g.save(); g.beginPath(); g.rect(0,0,190,64); g.clip(); g.fillStyle='#141414'; for(var s=-2;s<8;s++) csPoly(g,[[s*44,64],[s*44+22,64],[s*44+64,0],[s*44+42,0]],'#141414'); g.restore();
+  } else {
+    g.fillStyle=st.ink; g.fillRect(0,0,W,26); g.fillRect(0,H-26,W,26); g.fillStyle=st.acc; g.fillRect(0,26,W,6); g.fillRect(0,H-32,W,6);
+    csPoly(g,[[W*.66,32],[W,32],[W,H*.22]],'#ece5d2'); csPoly(g,[[0,H*.72],[0,H-32],[W*.5,H-32]],'#ece5d2');
+  }
+}
+function csFoot(g, W, H, st, name, i, total){
+  g.textBaseline='alphabetic'; g.textAlign='right'; g.font='800 32px '+AD_FONT; g.fillStyle=st.ink; g.fillText('CRESTA JAPAN', W-84, H-78);
+  for(var d=0;d<total;d++){ g.beginPath(); g.arc(94+d*30, H-89, d===i?9:6, 0, Math.PI*2); g.fillStyle=name==='ai'?(d===i?'#ffd51f':'#8a7a2a'):(d===i?st.acc:'rgba(20,48,92,.25)'); g.fill(); }
+}
+function csRender(s, theme, i){
+  var W=1080, H=1350, c=document.createElement('canvas'); c.width=W; c.height=H; var g=c.getContext('2d'), name=csStyleOf(theme), st=CS_STYLE[name], M=104, y, h;
+  csBack(g, W, H, st, name, i);
+  if(i===0){
+    var label=CP_LABEL[theme]||'CRESTA JAPAN'; g.font='800 32px '+AD_FONT; var lw=g.measureText(label).width+52;
+    g.fillStyle=st.ink; adRound(g,M,112,lw,62,31); g.fill(); g.fillStyle=name==='ai'?'#ffd51f':'#fff'; g.textAlign='left'; g.textBaseline='middle'; g.fillText(label, M+26, 144);
+    h=csTitle(g, s.cover.title, M, 214, W-M*2, s.cover.title.length>2?122:138, st.ink); y=214+h+8;
+    g.fillStyle=st.acc; g.fillRect(M, y+6, 120, 10);
+    csPara(g, s.cover.sub, M, y+44, W-M*2, 48, 1, st.sub, 'left', 800, 1.4);
+    var cy=Math.max(y+350, 930), R=Math.min(236, H-130-cy);
+    g.beginPath(); g.arc(W/2, cy, R, 0, Math.PI*2); g.fillStyle=name==='ai'?'#ffffff':name==='brand'?'#e6eee3':'#e3edfa'; g.fill(); if(name==='ai'){ g.lineWidth=6; g.strokeStyle='#141414'; g.stroke(); }
+    csIcon(g, s.cover.icon, W/2, cy, R*1.42, st);
+    [[s.first.icon,-1,-.42],[s.more[0].icon,1,-.5],[s.more[1].icon,1,.5]].forEach(function(b){ var bx=W/2+b[1]*(R+92), by=cy+b[2]*R; g.beginPath(); g.arc(bx,by,78,0,Math.PI*2); g.fillStyle='#fff'; g.fill(); g.lineWidth=5; g.strokeStyle=name==='ai'?'#141414':st.acc; g.stroke(); csIcon(g,b[0],bx,by,88,st); });
+  } else if(i===1){
+    csNum(g, 1, M+50, 176, 50, st); h=csTitle(g, s.first.title, M+130, 118, W-M*2-130, s.first.title.length>1?80:92, st.ink); y=Math.max(118+h, 236)+16;
+    g.fillStyle=st.ink; g.fillRect(M, y, W-M*2, 4); y+=40;
+    var n=s.first.checks.length, ch=n>2?116:142;
+    s.first.checks.forEach(function(t){ csCard(g, M, y, W-M*2, ch, st, name); csCheck(g, M+66, y+ch/2, 33, st);
+      var r=csWrap(g, t, W-M*2-170, 46, 2, 800), th=r.lines.length*r.size*1.3; csPara(g, t, M+126, y+(ch-th)/2+r.size*.12, W-M*2-170, 46, 2, st.ink, 'left', 800, 1.3); y+=ch+20; });
+    var room=H-142-y, sz=Math.min(380, (room-36)/1.24), ic=y+room/2+4;
+    g.beginPath(); g.arc(W/2, ic, sz*.62, 0, Math.PI*2); g.fillStyle=name==='ai'?'#fff3b0':name==='brand'?'#e6eee3':'#e3edfa'; g.fill(); csIcon(g, s.first.icon, W/2, ic, sz*.9, st);
+  } else if(i===2){
+    s.more.forEach(function(m, k){ var top=112+k*534, hh=500; csCard(g, M-20, top, W-M*2+40, hh, st, name);
+      csNum(g, k+2, M+64, top+84, 46, st); csTitle(g, [m.title], M+136, top+50, W-M*2-156, 66, st.ink);
+      g.fillStyle=st.soft; g.fillRect(M+18, top+156, W-M*2-36, 4);
+      g.beginPath(); g.arc(M+150, top+326, 128, 0, Math.PI*2); g.fillStyle=name==='estate'?'#ffffff':st.soft; g.fill(); csIcon(g, m.icon, M+150, top+326, 172, st);
+      var r=csWrap(g, m.text, W-M*2-336, 44, 5, 700), th=r.lines.length*r.size*1.55; csPara(g, m.text, M+314, top+326-th/2+r.size*.2, W-M*2-336, 44, 5, st.sub, 'left', 700, 1.55); });
+  } else {
+    h=csTitle(g, s.last.title, W/2, 132, W-M*2, 104, st.ink, 'center'); y=132+h;
+    var cY=y+232; g.beginPath(); g.arc(W/2, cY, 186, 0, Math.PI*2); g.fillStyle=name==='ai'?'#ffffff':name==='brand'?'#e6eee3':'#e3edfa'; g.fill();
+    g.setLineDash([4,16]); g.lineCap='round'; g.lineWidth=5; g.strokeStyle=st.acc; g.beginPath(); g.arc(W/2, cY, 214, Math.PI*.85, Math.PI*2.15); g.stroke(); g.setLineDash([]);
+    [.95,1.25,1.5,1.75,2.05].forEach(function(a){ csCheck(g, W/2+214*Math.cos(Math.PI*a), cY+214*Math.sin(Math.PI*a), 27, st); });
+    csIcon(g, s.last.icon, W/2, cY, 250, st);
+    csPara(g, s.last.text, W/2, cY+236, W-M*2-20, 42, 3, st.sub, 'center', 700, 1.5);
+    g.fillStyle=st.cta; adRound(g, M, 1078, W-M*2, 116, 24); g.fill(); g.fillStyle=st.ctaInk; g.font='800 40px '+AD_FONT; g.textAlign='center'; g.textBaseline='middle'; g.fillText('ご相談はプロフィールのリンクから', W/2, 1138);
+  }
+  csFoot(g, W, H, st, name, i, 4);
+  return c;
+}
+/* 投稿文から4枚を作る → [File×4] */
+function cpMakeImgs(p){
+  return api('/api/cpost-slides',{postId:p.id}).then(function(r){
+    return Promise.all([0,1,2,3].map(function(i){ return new Promise(function(ok,ng){
+      csRender(r.slides, p.theme, i).toBlob(function(b){ if(!b) return ng(new Error('画像を作れませんでした')); ok(new File([b],'cresta-'+String(p.id).slice(0,8)+'-'+(i+1)+'.jpg',{type:'image/jpeg'})); }, 'image/jpeg', 0.92); }); }));
   });
 }
-/* 写真のないInstagramの提案に、画像を順番に作って付ける（1枚ずつ。終わったら一覧を読み直す） */
+/* 4枚を保存してから、まとめて投稿の画像を入れ替える（途中で失敗したら前のまま） */
+function cpSetImgs(pid, files){
+  var paths=[], ch=Promise.resolve();
+  files.forEach(function(f){ ch=ch.then(function(){ return api('/api/ppost-img-upload',{postId:pid, mime:f.type, size:f.size}); }).then(function(u){
+    return fetch(u.url,{method:'PUT', headers:{'content-type':f.type}, body:f}).then(function(res){ if(!res.ok) throw new Error('画像を保存できませんでした（'+res.status+'）'); paths.push(u.path); }); }); });
+  return ch.then(function(){ return api('/api/cpost-img-set',{postId:pid, paths:paths}); });
+}
+/* 作った4枚を見せて、「この4枚にする」を押したら入れ替える */
+function cpSlidePreview(pid, btn){
+  var p=CP.items.filter(function(x){ return x.id===pid; })[0], bx=document.getElementById('cp-'+pid); if(!p||!bx) return;
+  btn.disabled=true; bx.innerHTML='<div class="note">4枚組の画像を作っています…（20秒ほど）</div>';
+  cpMakeImgs(p).then(function(files){
+    bx.innerHTML='<div class="card" style="padding:12px;margin-top:8px"><b>4枚組の画像（まだ入れ替えていません）</b><div style="display:flex;gap:8px;overflow-x:auto;padding:10px 0">'
+      +files.map(function(f,i){ return '<img alt="'+(i+1)+'枚目" src="'+URL.createObjectURL(f)+'" style="height:300px;border-radius:8px;border:1px solid var(--line);flex:none">'; }).join('')+'</div>'
+      +'<div class="bar"><button class="btn main sm" data-csok>この4枚にする</button> <button class="btn sm" data-csre>作り直す</button> <button class="btn sm" data-csno>やめる</button> <span class="state" data-csst></span></div></div>';
+    var q=function(k){ return bx.querySelector('['+k+']'); };
+    q('data-csno').onclick=function(){ bx.innerHTML=''; btn.disabled=false; };
+    q('data-csre').onclick=function(){ cpSlidePreview(pid, btn); };
+    q('data-csok').onclick=function(){ var b=this; b.disabled=true; q('data-csst').textContent='保存しています…';
+      cpSetImgs(pid, files).then(function(){ CP.flash='画像を4枚組に入れ替えました'; cpLoad(); if(document.getElementById('s14').className==='on') ccLoad(); }).catch(function(er){ q('data-csst').textContent=er.message; b.disabled=false; }); };
+  }).catch(function(er){ bx.innerHTML='<div class="note warn">'+esc(er.message)+'</div>'; btn.disabled=false; });
+}
+/* 写真のないInstagramの提案に、4枚組の画像を順番に作って付ける。1つ失敗しても残りは続ける。戻り値は作れた投稿の数 */
 function cpAutoImgs(onlyWeek){
   var list=CP.items.filter(function(p){ return p.sns==='Instagram' && p.status==='提案' && !(p.images&&p.images.length) && (!onlyWeek || String(p.note||'').indexOf('週のおまかせ')===0); });
-  var chain=Promise.resolve();
-  list.forEach(function(p){ chain=chain.then(function(){ return cpMakeImg(p); }).then(function(f){
-    return crmShrink(f).then(function(g){ return api('/api/ppost-img-upload',{postId:p.id, mime:g.type, size:g.size}).then(function(u){
-      return fetch(u.url,{method:'PUT', headers:{'content-type':g.type}, body:g}).then(function(res){ if(!res.ok) throw new Error('画像を入れられませんでした（'+res.status+'）'); return api('/api/ppost-img-done',{postId:p.id, path:u.path}); }); }); }); }); });
-  return chain.then(function(){ return list.length; });
+  var chain=Promise.resolve(), n=0, err=null;
+  list.forEach(function(p){ chain=chain.then(function(){ return cpMakeImgs(p); }).then(function(fs){ return cpSetImgs(p.id, fs); }).then(function(){ n++; }).catch(function(e){ err=e; }); });
+  return chain.then(function(){ if(!n && err) throw err; return n; });
 }
 document.getElementById('cpWeek').onclick=function(){
   var b=this, box=document.getElementById('cpList'); if(b.disabled) return;
@@ -5944,7 +6094,7 @@ document.getElementById('cpWeek').onclick=function(){
     CP.imgBusy=true;
     return api('/api/pposts',{channel:'会社'}).then(function(x){ CP.items=x.items; CP.imgTried=CP.imgTried||{}; x.items.forEach(function(p){ CP.imgTried[p.id]=1; }); return cpAutoImgs(true); })
       .then(function(n){ CP.imgBusy=false; return n; }, function(e){ CP.imgBusy=false; throw e; })
-      .then(function(n){ CP.flash='今週の'+r.made+'本を「提案」に入れました（画像'+n+'枚）。文と画像を見て「承認する」を押すと、予定の時間に投稿されます'; cpLoad(); });
+      .then(function(n){ CP.flash='今週の'+r.made+'本を「提案」に入れました（4枚組の画像つき：'+n+'本）。文と画像を見て「承認する」を押すと、予定の時間に投稿されます'; cpLoad(); });
   }).catch(function(er){ CP.flash=er.message; cpLoad(); })
     .then(function(){ b.disabled=false; b.textContent='🗓 今週の3本をおまかせ'; });
 };
